@@ -39,4 +39,27 @@ function validacion(errores) {
   return new ErrorHttp(400, errores.join(" "), { codigo: "validacion", errores });
 }
 
-module.exports = { ErrorHttp, ruta, validacion };
+/**
+ * Responde un PDF de pdfkit. Por defecto se descarga; con ?ver=1 se abre en el
+ * visor del navegador, que es desde donde se imprime.
+ */
+function enviarPdf(req, res, doc, nombre) {
+  const modo = req.query.ver ? "inline" : "attachment";
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `${modo}; filename="${nombre}"`);
+  // El nombre tambien va en una cabecera propia: el frontend lo lee para el
+  // aviso "Se descargó ..." sin tener que parsear Content-Disposition.
+  res.setHeader("X-Nombre-Archivo", nombre);
+  res.setHeader("Cache-Control", "no-store");
+  doc.pipe(res);
+  doc.end();
+}
+
+/** Un id de la URL: entero positivo, o 404 (un id raro no existe). */
+function idDeRuta(valor) {
+  const id = Number(valor);
+  if (!Number.isInteger(id) || id < 1 || id > 2147483647) throw new ErrorHttp(404, "No existe.", { codigo: "no-existe" });
+  return id;
+}
+
+module.exports = { ErrorHttp, ruta, validacion, enviarPdf, idDeRuta };

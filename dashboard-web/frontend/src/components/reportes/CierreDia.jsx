@@ -175,6 +175,11 @@ function Ingresos({ estado, dispatch, datos, editable, calc, breb, movil }) {
             Base {pesos(estado.base)} · Contado {pesos(estado.contado)} · Egresos en efectivo {pesos(calc.egresosEfectivo)}
           </span>
         )}
+        {datos.fiados?.abonosEfectivo > 0 && (
+          <span className="ingreso-detalle num">
+            Incluye {pesos(datos.fiados.abonosEfectivo)} de abonos de fiados en efectivo.
+          </span>
+        )}
         {contadoBajo && (
           <span className="aviso aviso-warn aviso-chico" role="alert">
             {movil ? "El contado es menor que la base. Revisa los dos valores." : "El efectivo contado es menor que la base. Revisa los dos valores."}
@@ -247,6 +252,34 @@ function Egresos({ estado, dispatch, editable, calc, movil }) {
           alCerrar={() => dispatch({ tipo: "cerrar-egreso" })}
         />
       )}
+    </Card>
+  );
+}
+
+/**
+ * Lo que se fio y lo que se abono ese dia. Es solo informativo: no cambia el
+ * cuadre. Sirve para entender la caja, porque un abono en efectivo entra al
+ * cajon igual que una venta y un fiado es mercancia que salio sin plata.
+ */
+function FiadosDelDia({ fiados }) {
+  if (!fiados || (!fiados.fiado && !fiados.abonos)) return null;
+  const abonado = fiados.abonosEfectivo + fiados.abonosTransferencia;
+  return (
+    <Card className="fiados-dia" aria-labelledby="fiados-dia-t">
+      <div className="fiados-dia-textos">
+        <h3 id="fiados-dia-t" className="card-titulo">Fiados de este día</h3>
+        {fiados.abonos > 0 && (
+          <p className="fiados-dia-linea num">
+            Te abonaron <strong>{pesos(abonado)}</strong> · Efectivo {pesos(fiados.abonosEfectivo)} · Transferencia {pesos(fiados.abonosTransferencia)}
+          </p>
+        )}
+        {fiados.fiado > 0 && (
+          <p className="fiados-dia-linea num">
+            Fiaste <strong>{pesos(fiados.fiado)}</strong> en {plural(fiados.fiados, "fiado", "fiados")}: salió mercancía sin que entrara plata.
+          </p>
+        )}
+      </div>
+      <a className="btn btn-secundario" href="#/fiados">Ver fiados</a>
     </Card>
   );
 }
@@ -489,6 +522,7 @@ export default function CierreDia({ fecha, irAVentas }) {
     <>
       <Ingresos estado={estado} dispatch={dispatch} datos={datos} editable={editable} calc={calc} breb={breb} movil={movil} />
       <Egresos estado={estado} dispatch={dispatch} editable={editable} calc={calc} movil={movil} />
+      <FiadosDelDia fiados={datos.fiados} />
     </>
   );
   const cuadre = (

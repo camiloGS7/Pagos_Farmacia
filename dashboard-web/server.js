@@ -8,7 +8,8 @@
  *           npm run dev:prueba   usa la rama de prueba de Neon (NEON_CONEXION_STR_PRUEBA)
  * Railway:  detecta el script build y despues corre start.
  *
- * Antes del primer arranque con el modulo de cierres hay que crear las tablas:
+ * Cada vez que aparece un archivo nuevo en migraciones/ (cierres, fiados,
+ * faltantes) hay que crear sus tablas antes de usar esa parte:
  *           npm run migrar          (o npm run migrar:prueba)
  */
 
@@ -33,6 +34,8 @@ app.use(require("./rutas/cierres")(pool, { enTransaccion }));
 app.use(require("./rutas/configuracion")(pool));
 app.use(require("./rutas/captura")(pool));
 app.use(require("./rutas/reportes")(pool));
+app.use(require("./rutas/fiados")(pool, { enTransaccion }));
+app.use(require("./rutas/faltantes")(pool));
 
 // Cualquier otra /api/... responde 404 en JSON, no con el index.html.
 app.use("/api", (_req, res) => res.status(404).json({ error: "Ruta no encontrada." }));

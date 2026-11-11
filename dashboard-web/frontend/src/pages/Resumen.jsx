@@ -17,7 +17,7 @@ import {
 import { Iconos } from "../components/ui/Iconos.jsx";
 import { mensajeDeError } from "../lib/api.js";
 import { agruparBancos, banco } from "../lib/bancos.js";
-import { usePagosDeHoy } from "../lib/consultas.js";
+import { useFaltantes, useFiados, usePagosDeHoy } from "../lib/consultas.js";
 import { HORA_RECORDATORIO_CIERRE } from "../lib/fechas.js";
 import { diaMes, fechaLarga, hora24, pesos, plural, porcentaje, saludo, variacion } from "../lib/format.js";
 import { navegar } from "../lib/ruta.js";
@@ -132,6 +132,52 @@ function Kpis({ datos, hoy }) {
           )}
         </span>
       </Card>
+    </section>
+  );
+}
+
+/**
+ * Lo pendiente fuera de la caja: cuanto deben los fiados y cuantos productos
+ * hay por pedir. Cada tarjeta lleva a su pantalla. Si alguna consulta falla la
+ * tarjeta simplemente no sale: el Resumen no depende de ellas.
+ */
+function Pendientes() {
+  const fiados = useFiados();
+  const faltantes = useFaltantes();
+  const t = fiados.data?.totales;
+  const f = faltantes.data;
+  if (!t && !f) return null;
+  return (
+    <section className="atajos" aria-label="Pendientes">
+      {t && (
+        <Card as="a" href="#/fiados" className="atajo">
+          <span className="atajo-arriba">
+            <span className="kpi-etiqueta">Te deben</span>
+            <Iconos.Fiados tam={18} />
+          </span>
+          <span className="kpi-valor num">{pesos(t.saldo)}</span>
+          <span className="atajo-nota">
+            {!t.personas
+              ? "Nadie debe"
+              : t.atrasadas
+                ? <>{plural(t.personas, "persona", "personas")} · <strong>{t.atrasadas} con más de {fiados.data.diasAtraso} días</strong></>
+                : plural(t.personas, "persona", "personas")}
+          </span>
+        </Card>
+      )}
+      {f && (
+        <Card as="a" href="#/faltantes" className="atajo">
+          <span className="atajo-arriba">
+            <span className="kpi-etiqueta">Por pedir</span>
+            <Iconos.Faltantes tam={18} />
+          </span>
+          <span className="kpi-valor num">{f.pendientes.length}</span>
+          <span className="atajo-nota">
+            {f.pendientes.length === 1 ? "producto" : "productos"}
+            {f.pedidos.length > 0 && ` · ${f.pedidos.length} en camino`}
+          </span>
+        </Card>
+      )}
     </section>
   );
 }
@@ -395,6 +441,8 @@ export default function Resumen() {
           {kpis}
         </>
       )}
+
+      <Pendientes />
 
       <GraficaVentas />
 

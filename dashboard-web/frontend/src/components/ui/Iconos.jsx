@@ -53,6 +53,20 @@ export const Iconos = {
       <path d="M14 3v5h5M9 17v-3M12 17v-6M15 17v-2" />
     </Trazo>
   ),
+  // Una libreta: el cuaderno de los fiados.
+  Fiados: (p) => (
+    <Trazo {...p}>
+      <rect x="5" y="3" width="14" height="18" rx="2" />
+      <path d="M9 3v18M12.5 8h3.5M12.5 12h3.5" />
+    </Trazo>
+  ),
+  // Una lista con casillas: lo que hay que pedir.
+  Faltantes: (p) => (
+    <Trazo {...p}>
+      <path d="M4 6.5l1.5 1.5L8 5.5M4 12.5l1.5 1.5L8 11.5M11 7h9M11 13h9M11 19h9" />
+      <rect x="4" y="17" width="4" height="4" rx="1" />
+    </Trazo>
+  ),
   Ajustes: (p) => (
     <Trazo {...p}>
       <path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12" />
@@ -122,6 +136,33 @@ export const Iconos = {
     <Trazo tam={20} grosor={2} {...p}>
       <path d="M12 9v4M12 17h.01" />
       <path d="M10.3 3.9L2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
+    </Trazo>
+  ),
+  Mensaje: (p) => (
+    <Trazo tam={18} {...p}>
+      <path d="M20 11.5a8 8 0 0 1-11.8 7L4 20l1.5-4.2A8 8 0 1 1 20 11.5z" />
+    </Trazo>
+  ),
+  Imprimir: (p) => (
+    <Trazo tam={18} {...p}>
+      <path d="M7 9V4h10v5M7 17H5a1 1 0 0 1-1-1v-6a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v6a1 1 0 0 1-1 1h-2" />
+      <rect x="7" y="14" width="10" height="6" rx="1" />
+    </Trazo>
+  ),
+  Telefono: (p) => (
+    <Trazo tam={16} {...p}>
+      <path d="M6 3h3l1.5 4.5-2 1.5a12 12 0 0 0 6.5 6.5l1.5-2L21 15v3a3 3 0 0 1-3 3A15 15 0 0 1 3 6a3 3 0 0 1 3-3z" />
+    </Trazo>
+  ),
+  Copiar: (p) => (
+    <Trazo tam={18} {...p}>
+      <rect x="9" y="9" width="11" height="11" rx="2" />
+      <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+    </Trazo>
+  ),
+  Deshacer: (p) => (
+    <Trazo tam={16} {...p}>
+      <path d="M8 5L4 9l4 4M4 9h10a6 6 0 0 1 0 12h-3" />
     </Trazo>
   ),
   Reloj: (p) => (

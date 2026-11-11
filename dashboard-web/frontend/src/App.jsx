@@ -15,6 +15,8 @@ import { sonarPago } from "./lib/sonido.js";
 
 import Resumen from "./pages/Resumen.jsx";
 import Pagos from "./pages/Pagos.jsx";
+import Fiados from "./pages/Fiados.jsx";
+import Faltantes from "./pages/Faltantes.jsx";
 import Reportes from "./pages/Reportes.jsx";
 import Configuracion from "./pages/Configuracion.jsx";
 
@@ -26,8 +28,8 @@ import Configuracion from "./pages/Configuracion.jsx";
 const Contexto = createContext(null);
 export const useApp = () => useContext(Contexto);
 
-const PAGINAS = { resumen: Resumen, pagos: Pagos, reportes: Reportes, configuracion: Configuracion };
-const TITULOS_MOVIL = { resumen: "Farmacia Glosar", pagos: "Pagos", reportes: "Reportes", configuracion: "Ajustes" };
+const PAGINAS = { resumen: Resumen, pagos: Pagos, fiados: Fiados, faltantes: Faltantes, reportes: Reportes, configuracion: Configuracion };
+const TITULOS_MOVIL = { resumen: "Farmacia Glosar", pagos: "Pagos", fiados: "Fiados", faltantes: "Faltantes", reportes: "Reportes", configuracion: "Ajustes" };
 
 /**
  * Avisa cuando entra un pago nuevo: toast, sonido (si esta activado) y
@@ -121,6 +123,7 @@ export default function App() {
         <div className="marco">
           <BarraSuperior
             titulo={TITULOS_MOVIL[ruta.pagina]}
+            pagina={ruta.pagina}
             tema={tema.efectivo}
             alternarTema={tema.alternar}
             refAcciones={setSlotSuperior}

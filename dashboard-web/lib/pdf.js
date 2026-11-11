@@ -177,6 +177,18 @@ function pdfCierre(cierre) {
     monto: calc.ventaEfectivo,
   });
 
+  // Informativo: los abonos en efectivo ya estan dentro del efectivo contado.
+  const fiados = cierre.fiados;
+  if (fiados && (fiados.fiado || fiados.abonos)) {
+    const partes = [];
+    if (fiados.abonos) {
+      partes.push(`Abonos de fiados recibidos: ${pesos(fiados.abonosEfectivo + fiados.abonosTransferencia)} (efectivo ${pesos(fiados.abonosEfectivo)} · transferencia ${pesos(fiados.abonosTransferencia)})`);
+    }
+    if (fiados.fiado) partes.push(`Se fió: ${pesos(fiados.fiado)}`);
+    doc.font("Regular").fontSize(9).fillColor(C.muted).text(`Fiados del día · ${partes.join(" · ")}`, MARGEN, y, { width: w, ...NUM });
+    y += doc.heightOfString(`Fiados del día · ${partes.join(" · ")}`, { width: w }) + 6;
+  }
+
   y += 8;
   const cuantos = cierre.egresos.length;
   y = tituloSeccion(doc, "Egresos", y, cuantos === 1 ? "1 egreso" : `${cuantos} egresos`);
@@ -390,4 +402,308 @@ function pdfVentas(resumen) {
   return doc;
 }
 
-module.exports = { pdfCierre, pdfVentas };
+/* ------------------------------------------------------------------ *
+ * Tabla generica (fiados y faltantes): columnas con ancho fijo y una que
+ * se estira, y celdas que pueden ocupar varias lineas.
+ * ------------------------------------------------------------------ */
+
+/** Reparte el ancho: las columnas sin `ancho` se quedan con lo que sobra. */
+function medirColumnas(doc, columnas) {
+  const fijo = columnas.reduce((t, c) => t + (c.ancho || 0), 0);
+  const flexibles = columnas.filter((c) => !c.ancho).length || 1;
+  const resto = (ancho(doc) - fijo) / flexibles;
+  return columnas.map((c) => ({ ...c, ancho: c.ancho || resto }));
+}
+
+function cabeceraGenerica(doc, y, columnas) {
+  let x = MARGEN;
+  doc.font("Negrita").fontSize(7.5).fillColor(C.muted);
+  for (const col of columnas) {
+    const corrido = col.alinear === "right" ? 8 : 0;
+    doc.text(col.titulo.toUpperCase(), x + corrido, y, { width: col.ancho - 8, align: col.alinear || "left", characterSpacing: 0.4, lineBreak: false });
+    x += col.ancho;
+  }
+  linea(doc, y + 14, C.borde);
+  return y + 21;
+}
+
+/**
+ * Una fila. Cada celda es un texto o { texto, fuente, color, sub }; `sub` es
+ * una segunda linea gris debajo. Devuelve la y de la fila siguiente, y abre
+ * pagina nueva (repitiendo la cabecera) si la fila no cabe.
+ */
+function filaGenerica(doc, y, columnas, celdas, { tachada = false } = {}) {
+  const TAM = 9;
+  const normal = celdas.map((c) => (c && typeof c === "object" ? c : { texto: c }));
+  const alturas = normal.map((c, i) => {
+    const w = columnas[i].ancho - 8;
+    doc.font(c.fuente || "Regular").fontSize(TAM);
+    let h = doc.heightOfString(String(c.texto ?? ""), { width: w });
+    if (c.sub) {
+      doc.font("Regular").fontSize(7.5);
+      h += 2 + doc.heightOfString(c.sub, { width: w });
+    }
+    return h;
+  });
+  const alto = Math.max(...alturas, 11);
+
+  if (y + alto + 12 > fondo(doc)) {
+    doc.addPage();
+    y = cabeceraGenerica(doc, MARGEN, columnas);
+  }
+
+  let x = MARGEN;
+  normal.forEach((c, i) => {
+    const col = columnas[i];
+    const w = col.ancho - 8;
+    const texto = String(c.texto ?? "");
+    // Las columnas a la derecha se pegan al borde derecho de su columna; el
+    // respiro de 8 pt queda a la izquierda.
+    if (col.alinear === "right") x += 8;
+    doc.font(c.fuente || "Regular").fontSize(TAM).fillColor(tachada ? C.muted : c.color || C.texto)
+      .text(texto, x, y, { width: w, align: col.alinear || "left", strike: tachada && i > 0, ...NUM });
+    if (c.sub) {
+      const yTexto = y + doc.heightOfString(texto, { width: w }) + 2;
+      doc.font("Regular").fontSize(7.5).fillColor(C.muted).text(c.sub, x, yTexto, { width: w, align: col.alinear || "left", ...NUM });
+    }
+    x += col.ancho - (col.alinear === "right" ? 8 : 0);
+  });
+  linea(doc, y + alto + 6);
+  return y + alto + 13;
+}
+
+/** Cajas con una cifra grande, como las de Ventas. */
+function cifrasGrandes(doc, y, cifras) {
+  const w = ancho(doc);
+  const caja = (w - 12 * (cifras.length - 1)) / cifras.length;
+  cifras.forEach(([etiqueta, valor, nota, color], i) => {
+    const x = MARGEN + i * (caja + 12);
+    doc.roundedRect(x, y, caja, 68, 10).fillAndStroke(C.elevado, C.borde);
+    doc.font("Negrita").fontSize(8.5).fillColor(C.muted).text(etiqueta, x + 12, y + 11);
+    doc.font("Extra").fontSize(16).fillColor(color || C.texto).text(valor, x + 12, y + 26, { width: caja - 24, ...NUM });
+    doc.font("Regular").fontSize(8).fillColor(C.muted).text(nota, x + 12, y + 49, { width: caja - 24, lineBreak: false, ...NUM });
+  });
+  return y + 88;
+}
+
+const personas = (n) => (n === 1 ? "1 persona" : `${n} personas`);
+const dias = (n) => (n === 1 ? "1 día" : `${n} días`);
+
+/** "3001234567" -> "300 123 4567" */
+function telefonoBonito(t) {
+  if (!t) return "";
+  return t.length === 10 ? `${t.slice(0, 3)} ${t.slice(3, 6)} ${t.slice(6)}` : t;
+}
+
+/* ------------------------------------------------------------------ *
+ * Fiados: quien debe
+ * ------------------------------------------------------------------ */
+
+function pdfFiados(resumen) {
+  const { hoy, totales, deudores, diasAtraso } = resumen;
+  const deben = deudores.filter((d) => d.saldo > 0);
+  const doc = crearDocumento(`Fiados ${hoy}`);
+  let y = encabezado(doc, "Fiados", `Quién debe · ${fechaLarga(hoy, { conAnio: true })}`);
+
+  y = cifrasGrandes(doc, y, [
+    ["Te deben en total", pesos(totales.saldo), personas(totales.personas), C.texto],
+    [`Más de ${diasAtraso} días sin abonar`, pesos(totales.saldoAtrasado), personas(totales.atrasadas), totales.atrasadas ? C.avisoTexto : C.texto],
+    ["Al día", pesos(totales.saldo - totales.saldoAtrasado), personas(totales.personas - totales.atrasadas), C.brand],
+  ]);
+
+  y = tituloSeccion(doc, "Personas que deben", y, "De mayor a menor deuda");
+  if (!deben.length) {
+    doc.font("Regular").fontSize(10).fillColor(C.muted).text("Nadie debe en este momento.", MARGEN, y);
+    pieDePagina(doc);
+    return doc;
+  }
+
+  const columnas = medirColumnas(doc, [
+    { titulo: "Persona" },
+    { titulo: "Debe desde", ancho: 86 },
+    { titulo: "Último abono", ancho: 86 },
+    { titulo: "Sin abonar", ancho: 70 },
+    { titulo: "Debe", ancho: 86, alinear: "right" },
+  ]);
+  y = cabeceraGenerica(doc, y, columnas);
+  for (const d of deben) {
+    y = filaGenerica(doc, y, columnas, [
+      { texto: d.nombre, fuente: "Negrita", sub: telefonoBonito(d.telefono) || undefined },
+      d.desde ? diaMes(d.desde) + ` ${d.desde.slice(0, 4)}` : "—",
+      d.ultimoAbono ? diaMes(d.ultimoAbono) + ` ${d.ultimoAbono.slice(0, 4)}` : "Sin abonos",
+      { texto: d.diasSinAbonar === null ? "—" : dias(d.diasSinAbonar), color: d.atrasado ? C.avisoTexto : C.texto, fuente: d.atrasado ? "Negrita" : "Regular" },
+      { texto: pesos(d.saldo), fuente: "Extra" },
+    ]);
+  }
+  filaGenerica(doc, y, columnas, [
+    { texto: "Total", fuente: "Negrita" }, "", "", "", { texto: pesos(totales.saldo), fuente: "Extra" },
+  ]);
+
+  pieDePagina(doc);
+  return doc;
+}
+
+/* ------------------------------------------------------------------ *
+ * Fiados: estado de cuenta de una persona
+ * ------------------------------------------------------------------ */
+
+const MEDIO_ABONO = { efectivo: "en efectivo", transferencia: "por transferencia" };
+
+function pdfEstadoCuenta(ficha) {
+  const { hoy, deudor, movimientos, diasAtraso } = ficha;
+  const doc = crearDocumento(`Estado de cuenta ${deudor.nombre}`);
+  const telefono = telefonoBonito(deudor.telefono);
+  let y = encabezado(doc, "Estado de cuenta", telefono ? `${deudor.nombre} · ${telefono}` : deudor.nombre);
+
+  y = cifrasGrandes(doc, y, [
+    ["Saldo pendiente", pesos(deudor.saldo), deudor.saldo > 0 ? `Al ${diaMes(hoy)} de ${hoy.slice(0, 4)}` : "Está al día", deudor.saldo > 0 ? C.texto : C.brand],
+    ["Total fiado", pesos(deudor.totalFiado), "Todo lo que se ha llevado", C.texto],
+    ["Total abonado", pesos(deudor.totalAbonado), deudor.ultimoAbono ? `Último abono: ${diaMes(deudor.ultimoAbono)} ${deudor.ultimoAbono.slice(0, 4)}` : "Sin abonos todavía", C.brand],
+  ]);
+
+  if (deudor.atrasado) {
+    y = aviso(doc, y, `Lleva ${dias(deudor.diasSinAbonar)} sin abonar (más de ${diasAtraso} días).`);
+  }
+
+  // Del mas viejo al mas reciente, como un extracto. Los anulados no se listan
+  // con los demas: van aparte, al final, para que el extracto se lea limpio.
+  const vigentes = movimientos.filter((m) => !m.anulado).reverse();
+  const anulados = movimientos.filter((m) => m.anulado).reverse();
+
+  y = tituloSeccion(doc, "Movimientos", y, vigentes.length === 1 ? "1 movimiento" : `${vigentes.length} movimientos`);
+  if (!vigentes.length) {
+    doc.font("Regular").fontSize(10).fillColor(C.muted).text("Sin movimientos.", MARGEN, y);
+    y += 20;
+  } else {
+    const columnas = medirColumnas(doc, [
+      { titulo: "Fecha", ancho: 78 },
+      { titulo: "Detalle" },
+      { titulo: "Fiado", ancho: 74, alinear: "right" },
+      { titulo: "Abono", ancho: 74, alinear: "right" },
+      { titulo: "Saldo", ancho: 80, alinear: "right" },
+    ]);
+    y = cabeceraGenerica(doc, y, columnas);
+    for (const m of vigentes) {
+      const esFiado = m.tipo === "fiado";
+      y = filaGenerica(doc, y, columnas, [
+        `${diaMes(m.fecha)} ${m.fecha.slice(0, 4)}`,
+        { texto: esFiado ? m.productos : `Abono ${MEDIO_ABONO[m.medio] || ""}`.trim(), fuente: "Semi", sub: m.nota || undefined },
+        esFiado ? pesos(m.monto) : "",
+        { texto: esFiado ? "" : pesos(m.monto), color: C.brand },
+        { texto: pesos(m.saldoDespues), fuente: "Negrita" },
+      ]);
+    }
+    y = filaGenerica(doc, y, columnas, [
+      { texto: "Total", fuente: "Negrita" },
+      "",
+      { texto: pesos(deudor.totalFiado), fuente: "Negrita" },
+      { texto: pesos(deudor.totalAbonado), fuente: "Negrita", color: C.brand },
+      { texto: pesos(deudor.saldo), fuente: "Extra" },
+    ]);
+  }
+
+  if (anulados.length) {
+    y += 10;
+    if (y + 60 > fondo(doc)) {
+      doc.addPage();
+      y = MARGEN;
+    }
+    y = tituloSeccion(doc, "Anulados", y, "No cuentan en el saldo");
+    const columnas = medirColumnas(doc, [
+      { titulo: "Fecha", ancho: 78 },
+      { titulo: "Detalle" },
+      { titulo: "Monto", ancho: 80, alinear: "right" },
+    ]);
+    y = cabeceraGenerica(doc, y, columnas);
+    for (const m of anulados) {
+      y = filaGenerica(doc, y, columnas, [
+        `${diaMes(m.fecha)} ${m.fecha.slice(0, 4)}`,
+        {
+          texto: m.tipo === "fiado" ? m.productos : `Abono ${MEDIO_ABONO[m.medio] || ""}`.trim(),
+          sub: m.motivoAnulacion ? `Motivo: ${m.motivoAnulacion}` : undefined,
+        },
+        pesos(m.monto),
+      ], { tachada: true });
+    }
+  }
+
+  if (deudor.notas) {
+    y += 6;
+    if (y + 30 > fondo(doc)) {
+      doc.addPage();
+      y = MARGEN;
+    }
+    doc.font("Regular").fontSize(9).fillColor(C.texto2).text(`Nota: ${deudor.notas}`, MARGEN, y, { width: ancho(doc) });
+  }
+
+  pieDePagina(doc);
+  return doc;
+}
+
+/* ------------------------------------------------------------------ *
+ * Faltantes: la lista para armar el pedido
+ * ------------------------------------------------------------------ */
+
+function pdfFaltantes(lista, hoy) {
+  const { pendientes, pedidos } = lista;
+  const doc = crearDocumento(`Faltantes ${hoy}`);
+  let y = encabezado(doc, "Faltantes", `Lista para el pedido · ${fechaLarga(hoy, { conAnio: true })}`);
+
+  const detalle = (f) =>
+    [f.motivo === "cliente" ? "Lo pidió un cliente" : null, f.veces > 1 ? `Anotado ${f.veces} veces` : null, f.nota]
+      .filter(Boolean)
+      .join(" · ") || undefined;
+
+  y = tituloSeccion(doc, "Por pedir", y, pendientes.length === 1 ? "1 producto" : `${pendientes.length} productos`);
+  if (!pendientes.length) {
+    doc.font("Regular").fontSize(10).fillColor(C.muted).text("No hay nada por pedir.", MARGEN, y);
+    y += 24;
+  } else {
+    const columnas = medirColumnas(doc, [
+      { titulo: "", ancho: 24 },
+      { titulo: "Producto" },
+      { titulo: "Cantidad", ancho: 110 },
+    ]);
+    y = cabeceraGenerica(doc, y, columnas);
+    for (const f of pendientes) {
+      const yFila = y;
+      const siguiente = filaGenerica(doc, y, columnas, [
+        "",
+        { texto: f.producto, fuente: "Negrita", sub: detalle(f) },
+        f.cantidad || "",
+      ]);
+      // La casilla para ir chuleando con lapicero. Si la fila salto de pagina,
+      // se dibuja arriba de la pagina nueva, debajo de la cabecera repetida.
+      const yCasilla = siguiente < yFila ? MARGEN + 21 : yFila;
+      doc.roundedRect(MARGEN, yCasilla, 10, 10, 2).lineWidth(1).strokeColor(C.muted).stroke();
+      y = siguiente;
+    }
+  }
+
+  if (pedidos.length) {
+    y += 12;
+    if (y + 60 > fondo(doc)) {
+      doc.addPage();
+      y = MARGEN;
+    }
+    y = tituloSeccion(doc, "Ya pedidos, esperando que lleguen", y, pedidos.length === 1 ? "1 producto" : `${pedidos.length} productos`);
+    const columnas = medirColumnas(doc, [
+      { titulo: "Producto" },
+      { titulo: "Cantidad", ancho: 110 },
+      { titulo: "Pedido el", ancho: 80 },
+    ]);
+    y = cabeceraGenerica(doc, y, columnas);
+    for (const f of pedidos) {
+      y = filaGenerica(doc, y, columnas, [
+        { texto: f.producto, fuente: "Semi", sub: detalle(f) },
+        f.cantidad || "",
+        f.pedidoEn ? diaMes(ahoraBogota(new Date(f.pedidoEn)).fecha) : "—",
+      ]);
+    }
+  }
+
+  pieDePagina(doc);
+  return doc;
+}
+
+module.exports = { pdfCierre, pdfVentas, pdfFiados, pdfEstadoCuenta, pdfFaltantes };

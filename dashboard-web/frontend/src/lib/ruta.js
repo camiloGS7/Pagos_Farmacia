@@ -1,5 +1,5 @@
 /**
- * Navegacion por el hash de la URL: #/pagos, #/reportes/cierre/2026-10-19.
+ * Navegacion por el hash de la URL: #/pagos, #/fiados/12, #/reportes/cierre/2026-10-19.
  *
  * Con el hash, recargar la pagina o compartir el enlace deja a Gloria en la
  * misma pantalla, y el servidor no necesita saber nada de rutas (el hash
@@ -8,7 +8,7 @@
 
 import { useEffect, useState } from "react";
 
-export const PAGINAS = ["resumen", "pagos", "reportes", "configuracion"];
+export const PAGINAS = ["resumen", "pagos", "fiados", "faltantes", "reportes", "configuracion"];
 
 export function leerRuta(hash = window.location.hash) {
   const limpio = hash.replace(/^#\/?/, "");

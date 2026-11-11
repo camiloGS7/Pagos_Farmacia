@@ -79,6 +79,24 @@ export function query(parametros) {
   return texto ? `?${texto}` : "";
 }
 
+/**
+ * Abre un PDF de la API en una pestaña nueva, en el visor del navegador, que
+ * es desde donde se imprime (en el celular, desde "Compartir > Imprimir").
+ */
+export function verPdf(ruta) {
+  window.open(`${ruta}${ruta.includes("?") ? "&" : "?"}ver=1`, "_blank", "noopener");
+}
+
+/**
+ * Para los formularios: si el servidor rechazo lo escrito (400) se muestra su
+ * explicacion, que ya viene en palabras de Gloria; si no, el mensaje general.
+ */
+export function mensajeDeGuardado(error) {
+  if (error?.estado === 400 && error.cuerpo?.errores?.length) return error.cuerpo.errores[0];
+  if (error?.estado === 400 || error?.estado === 409 || error?.estado === 404) return error.message;
+  return mensajeDeError(error, "guardar");
+}
+
 /** El texto que ve Gloria cuando algo falla, segun el tipo de error. */
 export function mensajeDeError(error, accion = "cargar") {
   if (error?.estado === 0) {

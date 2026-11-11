@@ -5,6 +5,7 @@
  */
 
 const { calcularCierre } = require("./cierre");
+const { fiadosDelDia } = require("./fiados");
 
 // Solo cuentan las ventas aprobadas; un rechazo o una reversion no es ingreso.
 const APROBADA = "estado = 'Aprobada'";
@@ -56,9 +57,13 @@ async function baseSugerida(db, fecha) {
  * notar los pagos que llegaron despues de guardar.
  */
 async function leerCierre(db, fecha) {
-  const [guardado, vivo] = await Promise.all([
+  // `fiados` es solo informativo: lo que se fio y lo que se abono ese dia. No
+  // entra en ninguna formula del cuadre; sirve para entender el efectivo
+  // (un abono en efectivo entra a la caja igual que una venta).
+  const [guardado, vivo, fiados] = await Promise.all([
     cierreGuardado(db, fecha),
     brebDelDia(db, fecha),
+    fiadosDelDia(db, fecha),
   ]);
 
   if (!guardado) {
@@ -80,6 +85,7 @@ async function leerCierre(db, fecha) {
       brebCantidad: vivo.cantidad,
       brebEnVivo: vivo,
       notas: null,
+      fiados,
       ...datos,
       calculado: calcularCierre(datos),
     };
@@ -102,6 +108,7 @@ async function leerCierre(db, fecha) {
     brebCantidad: guardado.breb_cantidad,
     brebEnVivo: vivo,
     notas: guardado.notas,
+    fiados,
     ...datos,
     calculado: calcularCierre(datos),
   };

@@ -2,8 +2,12 @@
  * Las tres piezas fijas del armazon:
  *   - BarraLateral (tablet y escritorio): logo, menu y estado de la captura.
  *   - BarraSuperior (celular): logo, titulo de la pantalla y botones de icono.
- *   - BarraInferior (celular): las cuatro pestañas.
+ *   - BarraInferior (celular): las cinco pestañas de todos los dias.
  * El CSS muestra cada una solo en su tamaño.
+ *
+ * En el celular caben comodas cinco pestañas, no seis. Ajustes es la que
+ * menos se usa, asi que alla va como icono en la barra de arriba (`movil:
+ * null` la saca de la barra inferior).
  */
 
 import { haceCuanto } from "../lib/format.js";
@@ -13,9 +17,12 @@ import { Iconos, Logo } from "./ui/Iconos.jsx";
 export const SECCIONES = [
   { pagina: "resumen", etiqueta: "Resumen", movil: "Resumen", Icono: Iconos.Resumen },
   { pagina: "pagos", etiqueta: "Pagos", movil: "Pagos", Icono: Iconos.Pagos },
+  { pagina: "fiados", etiqueta: "Fiados", movil: "Fiados", Icono: Iconos.Fiados },
+  { pagina: "faltantes", etiqueta: "Faltantes", movil: "Faltantes", Icono: Iconos.Faltantes },
   { pagina: "reportes", etiqueta: "Reportes", movil: "Reportes", Icono: Iconos.Reportes },
-  { pagina: "configuracion", etiqueta: "Configuración", movil: "Ajustes", Icono: Iconos.Ajustes },
+  { pagina: "configuracion", etiqueta: "Configuración", movil: null, Icono: Iconos.Ajustes },
 ];
+const SECCIONES_MOVIL = SECCIONES.filter((s) => s.movil);
 
 /**
  * El semaforo de la captura. Verde mientras entran pagos; ambar si van mas de
@@ -91,7 +98,7 @@ export function BotonTema({ tema, alternar, plano = false }) {
   );
 }
 
-export function BarraSuperior({ titulo, tema, alternarTema, refAcciones }) {
+export function BarraSuperior({ titulo, pagina, tema, alternarTema, refAcciones }) {
   return (
     <header className="barra-superior">
       <div className="barra-superior-marca">
@@ -102,6 +109,15 @@ export function BarraSuperior({ titulo, tema, alternarTema, refAcciones }) {
         {/* Las pantallas ponen aqui sus botones de icono (por ejemplo el PDF de
             Ventas totales) con un portal. El de tema siempre va de ultimo. */}
         <div ref={refAcciones} style={{ display: "contents" }} />
+        <a
+          href="#/configuracion"
+          className={"btn-icono btn-icono-plano" + (pagina === "configuracion" ? " activo" : "")}
+          aria-label="Ajustes"
+          title="Ajustes"
+          aria-current={pagina === "configuracion" ? "page" : undefined}
+        >
+          <Iconos.Ajustes tam={22} />
+        </a>
         <BotonTema tema={tema} alternar={alternarTema} plano />
       </div>
     </header>
@@ -111,7 +127,7 @@ export function BarraSuperior({ titulo, tema, alternarTema, refAcciones }) {
 export function BarraInferior({ pagina }) {
   return (
     <nav className="barra-inferior" aria-label="Principal">
-      {SECCIONES.map(({ pagina: p, movil, Icono }) => (
+      {SECCIONES_MOVIL.map(({ pagina: p, movil, Icono }) => (
         <a
           key={p}
           href={`#/${p}`}
