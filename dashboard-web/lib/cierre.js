@@ -54,8 +54,10 @@ function validarCierre(cuerpo) {
   const errores = [];
   const c = cuerpo && typeof cuerpo === "object" ? cuerpo : {};
 
+  // La tarjeta puede venir en null: "la de Bold, automatica". Un numero es
+  // una correccion a mano de Gloria.
   const montos = {
-    tarjetaTotal: c.tarjetaTotal,
+    ...(c.tarjetaTotal === null ? {} : { tarjetaTotal: c.tarjetaTotal }),
     baseInicial: c.baseInicial,
     efectivoContado: c.efectivoContado,
   };
@@ -112,6 +114,7 @@ function validarCierre(cuerpo) {
       version,
       notas,
       tarjetaTotal: c.tarjetaTotal,
+      tarjetaManual: c.tarjetaTotal !== null,
       baseInicial: c.baseInicial,
       efectivoContado: c.efectivoContado,
       egresos,

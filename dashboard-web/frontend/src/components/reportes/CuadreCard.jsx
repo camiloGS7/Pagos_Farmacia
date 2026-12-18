@@ -15,7 +15,7 @@ export function Cuadre({ calc, breb, tarjeta, contado, children, className }) {
       <h3 id="cuadre-t" className="hero-etiqueta">Cuadre del día</h3>
       <dl className="cuadre-medios">
         <div><Punto color="var(--b-breb)" /><dt>Bre-B (QR)</dt><dd className="num">{pesos(breb)}</dd></div>
-        <div><Punto color="var(--m-tarjeta)" /><dt>Tarjeta</dt><dd className="num">{pesos(tarjeta)}</dd></div>
+        <div><Punto color="var(--m-tarjeta)" /><dt>Datáfono</dt><dd className="num">{pesos(tarjeta)}</dd></div>
         <div><Punto color="var(--m-efectivo)" /><dt>Efectivo</dt><dd className="num">{pesos(calc.ventaEfectivo)}</dd></div>
       </dl>
       <div className="cuadre-linea" />

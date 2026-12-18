@@ -12,7 +12,9 @@ const express = require("express");
 const { calcularCierre, validarCierre } = require("../lib/cierre");
 const { acotarRango, esFecha, hoyBogota, sumarDias } = require("../lib/fechas");
 const { ErrorHttp, ruta, validacion } = require("../lib/http");
-const { brebDelDia, cierreGuardado, diasDeVentas, leerCierre } = require("../lib/ventas");
+const {
+  brebDelDia, cierreGuardado, diasDeVentas, leerCierre, tarjetaDelDia, tarjetaQueCuenta,
+} = require("../lib/ventas");
 
 function fechaValida(fecha, hoy) {
   if (!esFecha(fecha)) throw validacion(["fecha debe tener el formato AAAA-MM-DD."]);
@@ -26,6 +28,7 @@ function foto(fila, egresos) {
     brebTotal: fila.breb_total,
     brebCantidad: fila.breb_cantidad,
     tarjetaTotal: fila.tarjeta_total,
+    tarjetaEditada: Boolean(fila.tarjeta_editada),
     baseInicial: fila.base_inicial,
     efectivoContado: fila.efectivo_contado,
     notas: fila.notas,
@@ -85,14 +88,22 @@ module.exports = function rutasCierres(db, { enTransaccion }) {
         // El Bre-B no lo manda el navegador: se toma en vivo al guardar. Es la
         // "foto" del momento del cierre.
         const breb = await brebDelDia(cliente, fecha);
+        // La tarjeta tampoco: si Gloria no la corrigio (tarjetaTotal null) se
+        // guarda la foto de lo que dice Bold en este momento. La pantalla y
+        // los reportes igual la siguen leyendo en vivo (v_ventas_diarias), asi
+        // que una venta cuyo comprobante llegue tarde no deja el cierre corto.
+        const tarjetaTotal = datos.tarjetaManual
+          ? datos.tarjetaTotal
+          : tarjetaQueCuenta(actual && { ...actual, tarjeta_editada: false }, await tarjetaDelDia(cliente, fecha));
         const parametros = [
           fecha,
           breb.total,
           breb.cantidad,
-          datos.tarjetaTotal,
+          tarjetaTotal,
           datos.baseInicial,
           datos.efectivoContado,
           datos.notas,
+          datos.tarjetaManual,
         ];
 
         let fila;
@@ -101,6 +112,7 @@ module.exports = function rutasCierres(db, { enTransaccion }) {
             `UPDATE cierres_caja
                 SET breb_total = $2, breb_cantidad = $3, tarjeta_total = $4,
                     base_inicial = $5, efectivo_contado = $6, notas = $7,
+                    tarjeta_editada = $8,
                     version = version + 1, actualizado_en = now()
               WHERE fecha = $1
           RETURNING *`,
@@ -112,8 +124,8 @@ module.exports = function rutasCierres(db, { enTransaccion }) {
           // el mismo dia a la vez: la segunda no inserta nada y recibe 409.
           const r = await cliente.query(
             `INSERT INTO cierres_caja
-               (fecha, breb_total, breb_cantidad, tarjeta_total, base_inicial, efectivo_contado, notas)
-             VALUES ($1, $2, $3, $4, $5, $6, $7)
+               (fecha, breb_total, breb_cantidad, tarjeta_total, base_inicial, efectivo_contado, notas, tarjeta_editada)
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
              ON CONFLICT (fecha) DO NOTHING
              RETURNING *`,
             parametros

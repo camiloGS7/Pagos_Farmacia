@@ -1,6 +1,8 @@
 /**
  * GET /api/pagos       Lista paginada para la pantalla Pagos y para "¿Ya llegó
  *                      el pago?". Filtros: periodo, desde/hasta, banco, q.
+ *                      Trae los pagos Bre-B y las ventas del datafono (Bold);
+ *                      el datafono sale como el "banco" Datáfono.
  * GET /api/pagos.csv   Los mismos filtros, como archivo para Excel.
  *
  * La paginacion es por cursor (fecha_hora + id del ultimo pago mostrado) y no
@@ -18,18 +20,28 @@ const { APROBADA } = require("../lib/ventas");
 const MAX_DIAS = 90;
 const LIMITE_CSV = 5000;
 
-/** Una fila de `transacciones` en el formato de la API. */
+/**
+ * Una fila de la vista `v_pagos` en el formato de la API. `origen` es "breb"
+ * (Nequi / Bre-B) o "datafono" (Bold); en el datafono, `tarjeta` trae los
+ * datos del comprobante y `numero` es el ID de transaccion de Bold.
+ */
 function filaPago(f) {
   return {
     id: f.id,
+    origen: f.origen || "breb",
     numero: f.numero_transaccion,
     monto: f.monto,
     fechaHora: f.fecha_hora,
     pagador: f.pagador || "",
     banco: f.banco || "",
     referencia: f.referencia || "",
+    tarjeta: f.tarjeta || null,
   };
 }
+
+// Las columnas que pide la API. Salen de v_pagos (migracion 003), que junta
+// los pagos Bre-B de `transacciones` con las ventas del datafono.
+const COLUMNAS = "id, origen, numero_transaccion, monto, fecha_hora, pagador, banco, referencia, tarjeta";
 
 function rangoDePeriodo(query, hoy) {
   switch (query.periodo) {
@@ -141,8 +153,8 @@ function rutasPagos(db) {
 
       const consultas = [
         db.query(
-          `SELECT id, numero_transaccion, monto, fecha_hora, pagador, banco, referencia
-             FROM transacciones WHERE ${where}
+          `SELECT ${COLUMNAS}
+             FROM v_pagos WHERE ${where}
             ORDER BY fecha_hora DESC, id DESC
             LIMIT $${valores.length}`,
           valores
@@ -154,7 +166,7 @@ function rutasPagos(db) {
         consultas.push(
           db.query(
             `SELECT COUNT(*)::int AS pagos, COALESCE(SUM(monto), 0)::bigint AS total
-               FROM transacciones WHERE ${lista.where}`,
+               FROM v_pagos WHERE ${lista.where}`,
             lista.valores
           )
         );
@@ -162,7 +174,7 @@ function rutasPagos(db) {
         consultas.push(
           db.query(
             `SELECT COALESCE(banco, '') AS banco, COUNT(*)::int AS pagos
-               FROM transacciones WHERE ${sinBanco.where}
+               FROM v_pagos WHERE ${sinBanco.where}
               GROUP BY 1 ORDER BY 2 DESC`,
             sinBanco.valores
           )
@@ -192,8 +204,8 @@ function rutasPagos(db) {
       const { where, valores } = filtros(req.query, rango);
       valores.push(LIMITE_CSV);
       const { rows } = await db.query(
-        `SELECT numero_transaccion, monto, fecha_hora, pagador, banco, referencia
-           FROM transacciones WHERE ${where}
+        `SELECT origen, numero_transaccion, monto, fecha_hora, pagador, banco, referencia
+           FROM v_pagos WHERE ${where}
           ORDER BY fecha_hora DESC, id DESC LIMIT $${valores.length}`,
         valores
       );
@@ -203,10 +215,11 @@ function rutasPagos(db) {
         return /[";\n]/.test(texto) ? `"${texto.replace(/"/g, '""')}"` : texto;
       };
       const filas = [
-        ["Fecha", "Hora", "Quién pagó", "Banco", "Referencia", "Número", "Monto"],
+        ["Fecha", "Hora", "Medio", "Quién pagó / tarjeta", "Banco", "Referencia", "Número", "Monto"],
         ...rows.map((f) => [
           f.fecha_hora.slice(0, 10),
           f.fecha_hora.slice(11, 16),
+          f.origen === "datafono" ? "Datáfono" : "Bre-B",
           f.pagador,
           f.banco,
           f.referencia,
@@ -233,3 +246,4 @@ function rutasPagos(db) {
 
 module.exports = rutasPagos;
 module.exports.filaPago = filaPago;
+module.exports.COLUMNAS = COLUMNAS;

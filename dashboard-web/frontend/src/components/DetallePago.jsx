@@ -34,7 +34,43 @@ function enlaceCorreo(pago) {
   return `https://mail.google.com/mail/u/0/#search/${encodeURIComponent(`"${pago.numero}"`)}`;
 }
 
+const esDatafono = (pago) => pago.origen === "datafono";
+
+/** La referencia que sirve para buscar el pago: la autorizacion en el datafono. */
+const referenciaDe = (pago) => pago.referencia || pago.numero;
+
+function DatosDatafono({ pago }) {
+  const t = pago.tarjeta || {};
+  return (
+    <dl className="detalle-datos">
+      <div>
+        <dt>Cómo pagó</dt>
+        <dd>{pago.pagador || "Tarjeta"}</dd>
+      </div>
+      <div>
+        <dt>Medio</dt>
+        <dd><Punto color="var(--m-tarjeta)" />Datáfono (Bold){t.tipoCuenta ? ` · ${t.tipoCuenta}` : ""}</dd>
+      </div>
+      {t.autorizacion && (
+        <div>
+          <dt>{t.ultimos4 ? "Autorización" : "Referencia"}</dt>
+          <dd className="mono">{t.autorizacion}</dd>
+        </div>
+      )}
+      <div>
+        <dt>ID de Bold</dt>
+        <dd className="mono">{pago.numero}</dd>
+      </div>
+      <div>
+        <dt>Fecha</dt>
+        <dd>{fechaCorta(pago.fechaHora)} · {hora24(pago.fechaHora)}</dd>
+      </div>
+    </dl>
+  );
+}
+
 function Datos({ pago }) {
+  if (esDatafono(pago)) return <DatosDatafono pago={pago} />;
   const b = banco(pago.banco);
   return (
     <dl className="detalle-datos">
@@ -65,10 +101,10 @@ function Acciones({ pago, corto = false }) {
     <div className="detalle-acciones">
       <Button
         variante="secundario"
-        onClick={async () => setCopiada(await copiar(pago.referencia || pago.numero))}
+        onClick={async () => setCopiada(await copiar(referenciaDe(pago)))}
         aria-live="polite"
       >
-        {copiada ? "Copiada" : "Copiar referencia"}
+        {copiada ? "Copiada" : esDatafono(pago) && pago.tarjeta?.ultimos4 ? "Copiar autorización" : "Copiar referencia"}
       </Button>
       <a className="btn btn-enlace" href={enlaceCorreo(pago)} target="_blank" rel="noopener noreferrer">
         {corto ? "Ver correo" : "Ver correo original"}
@@ -100,7 +136,7 @@ export function HojaPago({ pago, alCerrar }) {
         <>
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              <span id="hoja-pago-t" className="kpi-etiqueta" style={{ fontSize: 13 }}>Pago recibido</span>
+              <span id="hoja-pago-t" className="kpi-etiqueta" style={{ fontSize: 13 }}>{esDatafono(pago) ? "Venta con datáfono" : "Pago recibido"}</span>
               <span className="detalle-monto num">{pesos(pago.monto)}</span>
             </div>
             <BotonIcono etiqueta="Cerrar" onClick={alCerrar} style={{ border: 0, background: "var(--raised)", borderRadius: 12 }}>

@@ -149,7 +149,7 @@ function pdfCierre(cierre) {
   let y = encabezado(doc, "Cierre de caja", fechaLarga(cierre.fecha, { conAnio: true }));
 
   if (!cierre.guardado) {
-    y = aviso(doc, y, "Este día no tiene cierre guardado: solo se cuenta Bre-B. Tarjeta y efectivo aparecen en cero.");
+    y = aviso(doc, y, "Este día no tiene cierre guardado: se cuentan Bre-B y datáfono. El efectivo aparece en cero.");
   } else if (cierre.brebEnVivo.total !== cierre.brebTotal) {
     const diferencia = cierre.brebEnVivo.total - cierre.brebTotal;
     y = aviso(doc, y, diferencia > 0
@@ -166,8 +166,12 @@ function pdfCierre(cierre) {
   });
   y = filaIngreso(doc, y, {
     color: C.tarjeta,
-    nombre: "Tarjeta",
-    detalle: "Total del datáfono al cerrar",
+    nombre: "Datáfono",
+    detalle: cierre.tarjetaEditada
+      ? `Corregido a mano · Bold registró ${pesos(cierre.tarjetaBold.total)}`
+      : cierre.tarjetaBold && cierre.tarjetaBold.hayDatos
+        ? `${cierre.tarjetaBold.cantidad === 1 ? "1 venta" : `${cierre.tarjetaBold.cantidad} ventas`} con tarjeta y QR, según Bold`
+        : "Sin ventas de Bold",
     monto: cierre.tarjetaTotal,
   });
   y = filaIngreso(doc, y, {
@@ -265,7 +269,7 @@ function pdfCierre(cierre) {
 const COLUMNAS = [
   { titulo: "Día", ancho: 74, alinear: "left" },
   { titulo: "Bre-B", ancho: 62 },
-  { titulo: "Tarjeta", ancho: 60 },
+  { titulo: "Datáfono", ancho: 60 },
   { titulo: "Efectivo", ancho: 62 },
   { titulo: "Ventas", ancho: 66 },
   { titulo: "Egresos", ancho: 60 },
@@ -331,14 +335,14 @@ function pdfVentas(resumen) {
   y += 88;
 
   if (diasSinCierre > 0) {
-    y = aviso(doc, y, `${diasSinCierre === 1 ? "1 día sin cierre" : `${diasSinCierre} días sin cierre`}: ahí solo se cuenta Bre-B. Ciérralos para ver el total real.`);
+    y = aviso(doc, y, `${diasSinCierre === 1 ? "1 día sin cierre" : `${diasSinCierre} días sin cierre`}: ahí falta el efectivo. Ciérralos para ver el total real.`);
   }
 
   // Por medio de pago: barra apilada y tres columnas.
   y = tituloSeccion(doc, "Por medio de pago", y);
   const medios = [
     ["Bre-B (QR)", totales.breb, C.breb],
-    ["Tarjeta", totales.tarjeta, C.tarjeta],
+    ["Datáfono", totales.tarjeta, C.tarjeta],
     ["Efectivo", totales.efectivo, C.efectivo],
   ];
   let xb = MARGEN;

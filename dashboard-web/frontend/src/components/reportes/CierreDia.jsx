@@ -1,8 +1,10 @@
 /**
  * Reportes > Cierre del dia.
  *
- * Gloria escribe la tarjeta (total del datafono), la base y el efectivo
- * contado, y anota los egresos. El Bre-B se suma solo desde los correos.
+ * Gloria escribe la base y el efectivo contado, y anota los egresos. El Bre-B
+ * y la tarjeta (datafono Bold) llegan solos desde los correos. La tarjeta se
+ * puede corregir a mano: entonces `tarjetaManual` queda en true y se manda el
+ * numero; si no, se manda null y el servidor toma lo de Bold.
  *
  * El estado de la pantalla vive en un useReducer: { modo, tarjeta, base,
  * contado, egresos, ... }. Con un reducer cada accion ("agregar egreso",
@@ -49,7 +51,8 @@ const conId = (e) => ({ ...e, id: siguienteId++ });
 function desdeServidor(datos) {
   return {
     modo: datos.guardado ? "guardado" : "borrador",
-    tarjeta: datos.guardado ? datos.tarjetaTotal : null,
+    tarjetaManual: Boolean(datos.tarjetaEditada),
+    tarjeta: datos.tarjetaEditada ? datos.tarjetaTotal : null,
     base: datos.baseInicial || null,
     contado: datos.guardado ? datos.efectivoContado : null,
     egresos: datos.egresos.map(conId),
@@ -64,6 +67,10 @@ function reductor(estado, accion) {
       return desdeServidor(accion.datos);
     case "campo":
       return { ...estado, [accion.campo]: accion.valor };
+    case "tarjeta-a-mano":
+      return { ...estado, tarjetaManual: true, tarjeta: accion.valor };
+    case "tarjeta-de-bold":
+      return { ...estado, tarjetaManual: false, tarjeta: null };
     case "editar":
       return { ...estado, modo: "editando" };
     case "cancelar-edicion":
@@ -86,7 +93,8 @@ function reductor(estado, accion) {
 /** Lo que Gloria escribio, sin ids locales, para comparar y para enviar. */
 function cuerpo(estado) {
   return {
-    tarjetaTotal: estado.tarjeta || 0,
+    // null = la de Bold (automatica); un numero = corregida a mano.
+    tarjetaTotal: estado.tarjetaManual ? estado.tarjeta || 0 : null,
     baseInicial: estado.base || 0,
     efectivoContado: estado.contado || 0,
     egresos: estado.egresos.map(({ concepto, monto, medio }) => ({ concepto, monto, medio })),
@@ -94,6 +102,9 @@ function cuerpo(estado) {
 }
 
 const igual = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+
+/** La tarjeta que cuenta: la escrita a mano o la de Bold. */
+const tarjetaDe = (estado, datos) => (estado.tarjetaManual ? estado.tarjeta || 0 : datos.tarjetaAuto);
 
 /* ------------------------------------------------------------------ *
  * Piezas
@@ -107,7 +118,7 @@ function Ingresos({ estado, dispatch, datos, editable, calc, breb, movil }) {
         id="ingresos-t"
         nivel={3}
         titulo="Ingresos"
-        subtitulo={movil ? null : "Bre-B se suma solo. Tarjeta y efectivo los escribes tú."}
+        subtitulo={movil ? null : "Bre-B y datáfono llegan solos. El efectivo lo escribes tú."}
       />
 
       <div className="ingreso">
@@ -123,26 +134,7 @@ function Ingresos({ estado, dispatch, datos, editable, calc, breb, movil }) {
         </div>
       </div>
 
-      <div className="ingreso">
-        <div className="ingreso-fila">
-          <Punto color="var(--m-tarjeta)" cuadrado />
-          <div className="ingreso-textos">
-            {editable ? (
-              <label htmlFor="tarjeta" className="ingreso-nombre">Tarjeta</label>
-            ) : (
-              <span className="ingreso-nombre">Tarjeta</span>
-            )}
-            <span className="ingreso-nota">{movil ? "Total del datáfono" : "Total del datáfono al cerrar."}</span>
-          </div>
-          {editable && !movil && (
-            <MoneyInput id="tarjeta" valor={estado.tarjeta} onCambio={(v) => dispatch({ tipo: "campo", campo: "tarjeta", valor: v })} className="money-tarjeta" />
-          )}
-          {!editable && <span className="ingreso-monto num">{pesos(estado.tarjeta)}</span>}
-        </div>
-        {editable && movil && (
-          <MoneyInput id="tarjeta" valor={estado.tarjeta} onCambio={(v) => dispatch({ tipo: "campo", campo: "tarjeta", valor: v })} />
-        )}
-      </div>
+      <Tarjeta estado={estado} dispatch={dispatch} datos={datos} editable={editable} movil={movil} />
 
       <div className="ingreso">
         <div className="ingreso-fila">
@@ -187,6 +179,66 @@ function Ingresos({ estado, dispatch, datos, editable, calc, breb, movil }) {
         )}
       </div>
     </Card>
+  );
+}
+
+/**
+ * La tarjeta (datafono Bold). Llega sola; Gloria solo la toca si el numero del
+ * datafono no coincide, y puede volver a la de Bold con un toque.
+ */
+function Tarjeta({ estado, dispatch, datos, editable, movil }) {
+  const bold = datos.tarjetaBold || { hayDatos: false, total: 0, cantidad: 0, faltan: 0 };
+  const manual = estado.tarjetaManual;
+  const valor = tarjetaDe(estado, datos);
+  const distinta = manual && bold.hayDatos && valor !== bold.total;
+
+  let nota;
+  if (manual) nota = bold.hayDatos ? `Corregida a mano · Bold registró ${pesos(bold.total)}` : "Escrita a mano";
+  else if (bold.hayDatos) nota = `${plural(bold.cantidad, "venta", "ventas")} · ${movil ? "tarjeta y QR de Bold" : "tarjeta y QR de Bold, llegan solas"}`;
+  else nota = editable ? "Aún no llegan ventas del datáfono" : "Sin ventas del datáfono";
+
+  const campo = (
+    <MoneyInput
+      id="tarjeta"
+      etiqueta="Total del datáfono"
+      ocultarEtiqueta
+      valor={estado.tarjeta}
+      onCambio={(v) => dispatch({ tipo: "campo", campo: "tarjeta", valor: v })}
+      className={movil ? undefined : "money-tarjeta"}
+      autoFocus
+    />
+  );
+
+  return (
+    <div className="ingreso">
+      <div className="ingreso-fila">
+        <Punto color="var(--m-tarjeta)" cuadrado />
+        <div className="ingreso-textos">
+          <span className="ingreso-nombre">Datáfono</span>
+          <span className={"ingreso-nota" + (distinta ? " nota-aviso" : "")}>{nota}</span>
+        </div>
+        {editable && manual && !movil ? campo : <span className="ingreso-monto num">{pesos(valor)}</span>}
+      </div>
+      {editable && manual && movil && campo}
+      {editable && (
+        <span className="ingreso-detalle">
+          {manual ? (
+            <Button variante="enlace" className="btn-chico" onClick={() => dispatch({ tipo: "tarjeta-de-bold" })}>
+              {bold.hayDatos ? `Usar la de Bold (${pesos(bold.total)})` : "Quitar el valor escrito"}
+            </Button>
+          ) : (
+            <Button variante="enlace" className="btn-chico" onClick={() => dispatch({ tipo: "tarjeta-a-mano", valor: valor || null })}>
+              ¿No coincide con el datáfono? Corregir
+            </Button>
+          )}
+        </span>
+      )}
+      {bold.faltan > 0 && (
+        <span className="ingreso-detalle">
+          Bold contó {plural(bold.cantidad, "venta", "ventas")} y {bold.comprobantes === 1 ? "llegó 1 comprobante" : `llegaron ${bold.comprobantes} comprobantes`}. El total ya las incluye todas.
+        </span>
+      )}
+    </div>
   );
 }
 
@@ -404,7 +456,8 @@ export default function CierreDia({ fecha, irAVentas }) {
   // Un cierre guardado muestra su foto de Bre-B; mientras se escribe o se
   // edita, el Bre-B en vivo, que es el que quedara al guardar.
   const breb = !datos ? 0 : editable ? datos.brebEnVivo.total : datos.brebTotal;
-  const calc = estado ? calcularCierre({ ...actual, brebTotal: breb }) : null;
+  const tarjeta = estado && datos ? tarjetaDe(estado, datos) : 0;
+  const calc = estado ? calcularCierre({ ...actual, tarjetaTotal: tarjeta, brebTotal: breb }) : null;
   const tardio = datos?.guardado && estado?.modo === "guardado" ? datos.brebEnVivo.total - datos.brebTotal : 0;
 
   // Aviso del navegador al cerrar la pestaña con cambios sin guardar.
@@ -526,7 +579,7 @@ export default function CierreDia({ fecha, irAVentas }) {
     </>
   );
   const cuadre = (
-    <Cuadre calc={calc} breb={breb} tarjeta={estado.tarjeta || 0} contado={estado.contado || 0} className={movil ? "" : "cuadre-pegado"}>
+    <Cuadre calc={calc} breb={breb} tarjeta={tarjeta} contado={estado.contado || 0} className={movil ? "" : "cuadre-pegado"}>
       {!movil && <AccionesCuadre c={c} />}
     </Cuadre>
   );

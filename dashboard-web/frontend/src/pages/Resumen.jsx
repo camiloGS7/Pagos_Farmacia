@@ -30,8 +30,15 @@ function cuandoFue(fechaHora, hoy) {
 
 /* ------------------------------------------------------------------ */
 
+/** Lo de hoy que entro por el datafono (Bold); el resto es Bre-B. */
+function datafonoDeHoy(datos) {
+  const fila = (datos.porBanco || []).find((f) => f.banco === "Datáfono");
+  return fila ? { total: fila.total, pagos: fila.pagos } : { total: 0, pagos: 0 };
+}
+
 function Recaudado({ datos, hoy }) {
   const meta = datos.meta;
+  const datafono = datafonoDeHoy(datos);
   const fraccion = meta > 0 ? Math.min(1, datos.total / meta) : 0;
   const faltan = Math.max(0, meta - datos.total);
   const v = variacion(datos.variacion.total);
@@ -54,6 +61,9 @@ function Recaudado({ datos, hoy }) {
           ) : datos.ayerALaHora.pagos === 0 ? (
             "Ayer a esta hora todavía no había pagos."
           ) : null}
+        </p>
+        <p className="recaudado-medios num">
+          Bre-B {pesos(datos.total - datafono.total)} · Datáfono {pesos(datafono.total)}
         </p>
       </div>
       <div className="meta">

@@ -1,5 +1,6 @@
 /**
- * GET /api/ventas/serie     La serie de la grafica del Resumen (solo Bre-B).
+ * GET /api/ventas/serie     La serie de la grafica del Resumen: Bre-B + datafono
+ *                           (el efectivo solo se sabe al cerrar la caja).
  * GET /api/ventas/resumen   Ventas totales del negocio: Bre-B + tarjeta +
  *                           efectivo, egresos y neto, por dia.
  */
@@ -58,7 +59,7 @@ module.exports = function rutasVentas(db) {
         const { rows } = await db.query(
           `SELECT EXTRACT(HOUR FROM fecha_hora)::int AS hora,
                   SUM(monto)::bigint AS total, COUNT(*)::int AS pagos
-             FROM transacciones
+             FROM v_pagos
             WHERE ${APROBADA} AND fecha_hora >= $1::date AND fecha_hora < $1::date + 1
             GROUP BY 1 ORDER BY 1`,
           [hoy]
@@ -103,20 +104,29 @@ module.exports = function rutasVentas(db) {
       const [serie, previo] = await Promise.all([
         // El generate_series es lo que mete los dias sin ventas como ceros: sin
         // el, la grafica se saltaria los domingos cerrados.
+        // Por dia el datafono sale de v_tarjeta_diaria (cierres de Bold), no
+        // de sumar comprobantes: Bold no manda todos los comprobantes.
         db.query(
-          `SELECT g.dia::date AS fecha,
-                  COALESCE(SUM(t.monto), 0)::bigint AS total,
-                  COUNT(t.id)::int AS pagos
+          `WITH breb AS (
+             SELECT fecha_hora::date AS fecha, SUM(monto)::bigint AS total, COUNT(*)::int AS pagos
+               FROM transacciones
+              WHERE ${APROBADA} AND fecha_hora >= $1::date AND fecha_hora < $2::date + 1
+              GROUP BY 1
+           )
+           SELECT g.dia::date AS fecha,
+                  (COALESCE(b.total, 0) + COALESCE(t.total, 0))::bigint AS total,
+                  (COALESCE(b.pagos, 0) + COALESCE(t.cantidad, 0))::int AS pagos
              FROM generate_series($1::date, $2::date, interval '1 day') AS g(dia)
-             LEFT JOIN transacciones t
-               ON t.fecha_hora >= g.dia AND t.fecha_hora < g.dia + interval '1 day'
-              AND t.${APROBADA}
-            GROUP BY g.dia ORDER BY g.dia`,
+             LEFT JOIN breb b ON b.fecha = g.dia::date
+             LEFT JOIN v_tarjeta_diaria t ON t.fecha = g.dia::date
+            ORDER BY g.dia`,
           [desde, hasta]
         ),
         db.query(
-          `SELECT COALESCE(SUM(monto), 0)::bigint AS total FROM transacciones
-            WHERE ${APROBADA} AND fecha_hora >= $1::date AND fecha_hora < $2::date + 1`,
+          `SELECT ((SELECT COALESCE(SUM(monto), 0) FROM transacciones
+                     WHERE ${APROBADA} AND fecha_hora >= $1::date AND fecha_hora < $2::date + 1)
+                 + (SELECT COALESCE(SUM(total), 0) FROM v_tarjeta_diaria
+                     WHERE fecha BETWEEN $1::date AND $2::date))::bigint AS total`,
           [desdePrevio, hastaPrevio]
         ),
       ]);

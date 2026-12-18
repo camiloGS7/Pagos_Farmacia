@@ -1,5 +1,5 @@
 /**
- * Grafica de ventas del Resumen (Bre-B): Hoy por hora, 7 o 30 dias, o un
+ * Grafica de ventas del Resumen (Bre-B + datafono): Hoy por hora, 7 o 30 dias, o un
  * rango personalizado de hasta 90 dias.
  *
  * Se dibuja con divs y botones en vez de Recharts (que el proyecto no tenia):

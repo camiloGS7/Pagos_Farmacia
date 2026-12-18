@@ -36,6 +36,9 @@ const MAPA = {
   lulo: { label: "Lulo Bank", token: "--b-lulo" },
   "lulo bank": { label: "Lulo Bank", token: "--b-lulo" },
   movii: { label: "Movii", token: "--b-movii" },
+  // No es un banco: son las ventas del datafono (Bold). Van en la misma lista
+  // de pagos con el mismo color del datafono en los reportes.
+  datafono: { label: "Datáfono", token: "--m-tarjeta" },
 };
 
 // Un pago sin banco identificado llego por Bre-B y no se sabe de donde.

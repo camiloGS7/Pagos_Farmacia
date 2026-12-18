@@ -1,6 +1,6 @@
 """
-Barrido hacia atras: revisa los correos de Nequi de los ultimos N dias y
-guarda en Neon los que falten.
+Barrido hacia atras: revisa los correos de Nequi y de Bold (datafono) de los
+ultimos N dias y guarda en Neon los que falten.
 
 Hace lo mismo que procesar_pagos.py, con dos diferencias:
 
@@ -19,6 +19,7 @@ impide duplicados, y los que ya estaban simplemente se saltan.
 Uso:
     python reconciliar.py        # ultimos 2 dias
     python reconciliar.py 7      # ultimos 7 dias
+    python reconciliar.py 160 --solo-bold   # historial del datafono
 
 Las credenciales salen del .env de la raiz del proyecto.
 """
@@ -28,8 +29,10 @@ import email
 
 import psycopg2
 
+import bold
 from procesar_pagos import (
     CONEXION_STR,
+    REMITENTE_BOLD,
     REMITENTE_NEQUI,
     asunto_de,
     conectar_gmail,
@@ -46,22 +49,26 @@ from datetime import date, timedelta
 DIAS_POR_DEFECTO = 2
 
 
-def buscar_todos_los_correos(conexion, dias):
+def buscar_todos_los_correos(conexion, dias, solo_bold=False):
     typ, _ = conexion.select("INBOX", readonly=True)
     if typ != "OK":
         raise RuntimeError("No se pudo abrir la bandeja de entrada (INBOX).")
 
     fecha_desde = fecha_imap(date.today() - timedelta(days=dias))
     # sin UNSEEN a proposito: aqui queremos TODOS, leidos o no
-    typ, mensajes = conexion.search(
-        None, "SINCE", fecha_desde, "FROM", f'"{REMITENTE_NEQUI}"'
-    )
+    if solo_bold:
+        typ, mensajes = conexion.search(None, "SINCE", fecha_desde, "FROM", f'"{REMITENTE_BOLD}"')
+    else:
+        typ, mensajes = conexion.search(
+            None, "SINCE", fecha_desde,
+            "OR", "FROM", f'"{REMITENTE_NEQUI}"', "FROM", f'"{REMITENTE_BOLD}"',
+        )
     if typ != "OK":
         raise RuntimeError("La busqueda IMAP fallo.")
     return mensajes[0].split()
 
 
-def revisar_correo(conexion_gmail, conexion_db, id_correo):
+def revisar_correo(conexion_gmail, conexion_db, id_correo, ya_bold=None):
     """Guarda el correo si falta. Devuelve True si quedo resuelto."""
     typ, datos_correo = conexion_gmail.fetch(id_correo, "(BODY.PEEK[])")
     if typ != "OK" or not datos_correo or datos_correo[0] is None:
@@ -69,6 +76,13 @@ def revisar_correo(conexion_gmail, conexion_db, id_correo):
         return False
 
     mensaje = email.message_from_bytes(datos_correo[0][1])
+    if bold.es_de_bold(mensaje):
+        if ya_bold is None:
+            print("Correo de Bold saltado: faltan las tablas del datafono (npm run migrar).")
+            return False
+        resuelto, _ = bold.procesar_mensaje(conexion_db, mensaje, asunto_de(mensaje), ya_bold)
+        return resuelto
+
     html = extraer_html(mensaje)
     if not html:
         print(f"El correo {id_correo} no tiene parte HTML.")
@@ -96,6 +110,11 @@ def main():
         default=DIAS_POR_DEFECTO,
         help=f"cuantos dias hacia atras revisar (por defecto {DIAS_POR_DEFECTO})",
     )
+    parser.add_argument(
+        "--solo-bold",
+        action="store_true",
+        help="revisar solo los correos de Bold (datafono); sirve para cargar su historial",
+    )
     args = parser.parse_args()
 
     if args.dias < 1:
@@ -111,7 +130,8 @@ def main():
         conexion_db = psycopg2.connect(CONEXION_STR)
         crear_tabla(conexion_db)
 
-        ids = buscar_todos_los_correos(conexion_gmail, args.dias)
+        ya_bold = bold.ids_ya_guardados(conexion_db) if bold.tablas_listas(conexion_db) else None
+        ids = buscar_todos_los_correos(conexion_gmail, args.dias, args.solo_bold)
         print(
             f"Revisando {len(ids)} correo(s) de los ultimos {args.dias} dia(s), "
             f"leidos y no leidos..."
@@ -119,7 +139,7 @@ def main():
 
         for id_correo in ids:
             try:
-                if not revisar_correo(conexion_gmail, conexion_db, id_correo):
+                if not revisar_correo(conexion_gmail, conexion_db, id_correo, ya_bold):
                     fallidos += 1
             except Exception as e:
                 # un correo raro no debe tumbar el resto de la reconciliacion

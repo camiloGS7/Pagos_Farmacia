@@ -4,6 +4,10 @@
  * Todo lo que la pantalla de Resumen muestra de hoy, en una sola respuesta:
  * total, numero de pagos, promedio, pago mas alto, variaciones frente a ayer a
  * esta misma hora, meta, desglose por banco y los ultimos 5 pagos.
+ *
+ * Cuenta Bre-B y datafono juntos (vista v_pagos): la meta diaria es de lo que
+ * vende la farmacia, no de un solo medio. El efectivo no entra porque solo se
+ * conoce al cerrar la caja. `datafono` trae aparte lo del datafono de hoy.
  */
 
 const express = require("express");
@@ -12,7 +16,7 @@ const { ahoraBogota, sumarDias } = require("../lib/fechas");
 const { ruta } = require("../lib/http");
 const { APROBADA } = require("../lib/ventas");
 const { leerConfiguracion } = require("../lib/configuracion");
-const { filaPago } = require("./pagos");
+const { COLUMNAS, filaPago } = require("./pagos");
 
 /**
  * Variacion relativa como fraccion (0.12 = +12 %). null cuando no hay contra
@@ -55,7 +59,7 @@ module.exports = function rutasResumen(db) {
                -- cualquier mañana.
                COALESCE(SUM(monto) FILTER (WHERE fecha_hora <  $1::date), 0)::bigint AS total_ayer,
                COUNT(*)            FILTER (WHERE fecha_hora <  $1::date)::int        AS pagos_ayer
-             FROM transacciones
+             FROM v_pagos
              WHERE ${APROBADA}
                AND (
                  (fecha_hora >= $1::date AND fecha_hora < $1::date + 1)
@@ -64,20 +68,20 @@ module.exports = function rutasResumen(db) {
             [hoy, ayer, ahora.hora]
           ),
           db.query(
-            `SELECT id, numero_transaccion, monto, fecha_hora, pagador, banco, referencia
-               FROM transacciones WHERE ${delDia}
+            `SELECT ${COLUMNAS}
+               FROM v_pagos WHERE ${delDia}
               ORDER BY monto DESC, fecha_hora DESC LIMIT 1`,
             [hoy]
           ),
           db.query(
             `SELECT COALESCE(banco, '') AS banco, SUM(monto)::bigint AS total, COUNT(*)::int AS pagos
-               FROM transacciones WHERE ${delDia}
+               FROM v_pagos WHERE ${delDia}
               GROUP BY 1 ORDER BY 2 DESC`,
             [hoy]
           ),
           db.query(
-            `SELECT id, numero_transaccion, monto, fecha_hora, pagador, banco, referencia
-               FROM transacciones WHERE ${APROBADA}
+            `SELECT ${COLUMNAS}
+               FROM v_pagos WHERE ${APROBADA}
               ORDER BY fecha_hora DESC, id DESC LIMIT 5`
           ),
           // Los minutos se calculan en la base, contra su reloj en hora de
@@ -87,7 +91,7 @@ module.exports = function rutasResumen(db) {
                     FLOOR(EXTRACT(EPOCH FROM (
                       (now() AT TIME ZONE 'America/Bogota') - MAX(fecha_hora)
                     )) / 60)::int AS minutos
-               FROM transacciones WHERE ${APROBADA}`
+               FROM v_pagos WHERE ${APROBADA}`
           ),
           leerConfiguracion(db),
           cierreDeHoyGuardado(db, hoy),

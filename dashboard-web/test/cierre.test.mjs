@@ -74,10 +74,19 @@ test("validacion: acepta el caso y recorta espacios del concepto", () => {
 });
 
 test("validacion: rechaza decimales, negativos y montos gigantes", () => {
-  for (const malo of [10.5, -1, 100000001, "85000", null]) {
+  for (const malo of [10.5, -1, 100000001, "85000", undefined]) {
     const v = servidor.validarCierre({ ...CASO, tarjetaTotal: malo });
     assert.equal(v.ok, false, `deberia rechazar ${malo}`);
   }
+});
+
+test("validacion: tarjeta null es la automatica de Bold; un numero es a mano", () => {
+  const auto = servidor.validarCierre({ ...CASO, tarjetaTotal: null });
+  assert.equal(auto.ok, true);
+  assert.equal(auto.datos.tarjetaManual, false);
+  const mano = servidor.validarCierre({ ...CASO, tarjetaTotal: 85000 });
+  assert.equal(mano.datos.tarjetaManual, true);
+  assert.equal(mano.datos.tarjetaTotal, 85000);
 });
 
 test("validacion: concepto vacio, demasiado largo o medio desconocido", () => {

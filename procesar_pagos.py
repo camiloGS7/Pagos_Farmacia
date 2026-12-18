@@ -1,6 +1,7 @@
 """
-Script de produccion: revisa los correos de Nequi de los ultimos dias, los
-parsea, y guarda en Neon los que falten. Pensado para correr repetidamente
+Script de produccion: revisa los correos de Nequi y de Bold (datafono) de los
+ultimos dias, los parsea, y guarda en Neon los que falten. Lo de Bold vive en
+bold.py. Pensado para correr repetidamente
 (cada 5-10 minutos) via GitHub Actions.
 
 Mira TODOS los correos de la ventana, leidos y no leidos. Lo que decide si un
@@ -31,6 +32,8 @@ from pathlib import Path
 import psycopg2
 import psycopg2.errors
 from bs4 import BeautifulSoup
+
+import bold
 
 # En GitHub Actions las credenciales ya vienen como variables de entorno reales
 # y python-dotenv ni siquiera esta instalado, por eso el import es opcional.
@@ -64,6 +67,8 @@ CONEXION_STR = variable_requerida("NEON_CONEXION_STR")
 IMAP_SERVER = "imap.gmail.com"
 IMAP_PORT = 993
 REMITENTE_NEQUI = "notificaciones@nequi.com.co"
+# El datafono: comprobantes de venta y cierres de turno (ver bold.py).
+REMITENTE_BOLD = bold.REMITENTE_BOLD
 # Cuantos dias hacia atras mirar en cada corrida. Uno sobra para cubrir el
 # desfase UTC vs Colombia (5 horas); barridos mas amplios los hace reconciliar.py
 # una vez al dia. Subirlo aqui solo hace cada corrida mas lenta.
@@ -121,7 +126,8 @@ def buscar_correos_recientes(conexion):
     fecha_desde = fecha_imap(date.today() - timedelta(days=DIAS_DE_MARGEN))
 
     typ, mensajes = conexion.search(
-        None, "SINCE", fecha_desde, "FROM", f'"{REMITENTE_NEQUI}"'
+        None, "SINCE", fecha_desde,
+        "OR", "FROM", f'"{REMITENTE_NEQUI}"', "FROM", f'"{REMITENTE_BOLD}"',
     )
     if typ != "OK":
         raise RuntimeError("La busqueda IMAP fallo.")
@@ -257,10 +263,14 @@ def marcar_leido(conexion_gmail, id_correo):
     conexion_gmail.store(id_correo, "+FLAGS", "\\Seen")
 
 
-def procesar_correo(conexion_gmail, conexion_db, id_correo, ya_guardados):
+def procesar_correo(conexion_gmail, conexion_db, id_correo, ya_guardados, ya_bold=None):
     """Devuelve (resuelto, guardado_ahora).
 
     resuelto = False solo cuando algo merece que alguien lo mire.
+
+    ya_bold son los ID de Bold ya guardados, o None si la base todavia no
+    tiene las tablas del datafono (migracion 003 sin correr): en ese caso los
+    correos de Bold se dejan quietos, sin marcar, para la proxima corrida.
     """
     # BODY.PEEK[] en vez de RFC822: RFC822 marca el correo como leido
     # apenas se pide, sin importar si despues falla el guardado.
@@ -272,6 +282,14 @@ def procesar_correo(conexion_gmail, conexion_db, id_correo, ya_guardados):
 
     mensaje = email.message_from_bytes(datos_correo[0][1])
     asunto = asunto_de(mensaje)
+
+    if bold.es_de_bold(mensaje):
+        if ya_bold is None:
+            return True, False
+        resuelto, guardado = bold.procesar_mensaje(conexion_db, mensaje, asunto, ya_bold)
+        if resuelto:
+            marcar_leido(conexion_gmail, id_correo)
+        return resuelto, guardado
 
     html = extraer_html(mensaje)
     if not html:
@@ -315,17 +333,20 @@ def main():
         crear_tabla(conexion_db)
 
         ya_guardados = numeros_ya_guardados(conexion_db)
+        ya_bold = bold.ids_ya_guardados(conexion_db) if bold.tablas_listas(conexion_db) else None
+        if ya_bold is None:
+            print("Aviso: faltan las tablas del datafono (npm run migrar); los correos de Bold quedan para despues.")
         ids = buscar_correos_recientes(conexion_gmail)
         print(
-            f"{len(ids)} correo(s) de Nequi en los ultimos "
-            f"{DIAS_DE_MARGEN + 1} dia(s); {len(ya_guardados)} ya en la base."
+            f"{len(ids)} correo(s) de Nequi y Bold en los ultimos "
+            f"{DIAS_DE_MARGEN + 1} dia(s); {len(ya_guardados)} pagos ya en la base."
         )
 
         nuevos = 0
         for id_correo in ids:
             try:
                 resuelto, guardado = procesar_correo(
-                    conexion_gmail, conexion_db, id_correo, ya_guardados
+                    conexion_gmail, conexion_db, id_correo, ya_guardados, ya_bold
                 )
                 if guardado:
                     nuevos += 1
@@ -336,7 +357,7 @@ def main():
                 print(f"Error inesperado con el correo {id_correo}: {e}")
                 fallidos += 1
 
-        print(f"Resumen: {nuevos} pago(s) nuevo(s), {fallidos} sin procesar.")
+        print(f"Resumen: {nuevos} registro(s) nuevo(s), {fallidos} sin procesar.")
 
     finally:
         if conexion_gmail is not None:

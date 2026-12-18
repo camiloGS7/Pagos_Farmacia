@@ -2,7 +2,7 @@
  * Reportes > Ventas totales: lo que vendio el negocio entero (Bre-B + tarjeta
  * + efectivo), los egresos y el neto, por dia o por rango.
  *
- * Los dias sin cierre solo cuentan Bre-B; la pantalla lo dice en vez de
+ * Los dias sin cierre cuentan Bre-B y datafono, sin efectivo; la pantalla lo dice en vez de
  * esconderlo, porque un total que parece completo y no lo es engaña.
  */
 
@@ -147,7 +147,7 @@ export default function VentasTotales() {
   const etiquetaRango = rango === "hoy" ? "hoy" : d.desde === d.hasta ? diaMes(d.desde) : `${diaMes(d.desde)} – ${diaMes(d.hasta)}`;
   const medios = [
     { clave: "breb", label: "Bre-B (QR)", total: t.breb, color: "var(--b-breb)" },
-    { clave: "tarjeta", label: "Tarjeta", total: t.tarjeta, color: "var(--m-tarjeta)" },
+    { clave: "tarjeta", label: "Datáfono", total: t.tarjeta, color: "var(--m-tarjeta)" },
     { clave: "efectivo", label: "Efectivo", total: t.efectivo, color: "var(--m-efectivo)" },
   ];
   const notaEgresos = t.egresos ? `${porcentaje(t.ventas ? t.egresos / t.ventas : 0)} de las ventas` : "Sin egresos";
@@ -155,7 +155,7 @@ export default function VentasTotales() {
 
   const avisoFaltantes = d.diasSinCierre > 0 && (
     <Aviso tono="warn">
-      {plural(d.diasSinCierre, "día sin cierre", "días sin cierre")}: ahí solo se cuenta Bre-B. Ciérralos para ver el total real.
+      {plural(d.diasSinCierre, "día sin cierre", "días sin cierre")}: ahí falta el efectivo. Ciérralos para ver el total real.
     </Aviso>
   );
 
@@ -202,7 +202,7 @@ export default function VentasTotales() {
                     <span className="por-dia-item-neto num">{pesos(f.neto)}</span>
                   </div>
                   <span className="por-dia-item-detalle num">
-                    Bre-B {pesos(f.breb)} · Tarjeta {f.tarjeta === null ? raya : pesos(f.tarjeta)} · Efectivo {f.efectivo === null ? raya : pesos(f.efectivo)} · Egresos {f.egresos ? pesos(f.egresos) : raya}
+                    Bre-B {pesos(f.breb)} · Datáfono {f.tarjeta === null ? raya : pesos(f.tarjeta)} · Efectivo {f.efectivo === null ? raya : pesos(f.efectivo)} · Egresos {f.egresos ? pesos(f.egresos) : raya}
                   </span>
                 </li>
               );
@@ -258,7 +258,7 @@ export default function VentasTotales() {
               <tr>
                 <th scope="col">Día</th>
                 <th scope="col" className="der">Bre-B</th>
-                <th scope="col" className="der">Tarjeta</th>
+                <th scope="col" className="der">Datáfono</th>
                 <th scope="col" className="der">Efectivo</th>
                 <th scope="col" className="der">Ventas</th>
                 <th scope="col" className="der">Egresos</th>

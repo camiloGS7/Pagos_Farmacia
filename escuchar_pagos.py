@@ -45,6 +45,7 @@ import psycopg2
 from imapclient import SEEN, IMAPClient
 from imapclient.exceptions import LoginError
 
+import bold
 from procesar_pagos import (
     APP_PASSWORD,
     CONEXION_STR,
@@ -52,6 +53,7 @@ from procesar_pagos import (
     EMAIL_ACCOUNT,
     IMAP_PORT,
     IMAP_SERVER,
+    REMITENTE_BOLD,
     REMITENTE_NEQUI,
     asunto_de,
     crear_tabla,
@@ -208,7 +210,8 @@ def buscar_recientes(cliente):
     tabla de meses en ingles: no depende del idioma del sistema.
     """
     desde = date.today() - timedelta(days=DIAS_DE_MARGEN)
-    return cliente.search(["FROM", REMITENTE_NEQUI, "SINCE", desde])
+    # Nequi (Bre-B) y Bold (datafono) en la misma busqueda.
+    return cliente.search(["SINCE", desde, "OR", "FROM", REMITENTE_NEQUI, "FROM", REMITENTE_BOLD])
 
 
 def cuerpo_crudo(respuesta):
@@ -224,7 +227,7 @@ def cuerpo_crudo(respuesta):
     return None
 
 
-def procesar_correo(cliente, conexion_db, uid, ya_guardados):
+def procesar_correo(cliente, conexion_db, uid, ya_guardados, ya_bold=None):
     """Guarda el pago de un correo y lo marca como leido. Devuelve True si
     quedo resuelto; False solo cuando algo merece que alguien lo mire.
 
@@ -246,6 +249,19 @@ def procesar_correo(cliente, conexion_db, uid, ya_guardados):
 
     mensaje = email.message_from_bytes(crudo)
     asunto = asunto_de(mensaje)
+
+    # Datafono. ya_bold es None si la base aun no tiene las tablas de Bold
+    # (migracion 003): el correo queda quieto y se reintenta en el proximo
+    # ciclo, sin marcarlo como leido.
+    if bold.es_de_bold(mensaje):
+        if ya_bold is None:
+            return False
+        resuelto, _ = bold.procesar_mensaje(conexion_db, mensaje, asunto, ya_bold)
+        if resuelto:
+            cliente.add_flags([uid], [SEEN])
+        else:
+            logging.warning("UID %s (Bold, %r) no se pudo procesar; queda sin leer.", uid, asunto)
+        return resuelto
 
     html = extraer_html(mensaje)
     if not html:
@@ -323,9 +339,12 @@ def revisar_bandeja(cliente, motivo, resueltos):
         # Una sola consulta para saber que pagos ya estan en Neon, en vez de un
         # INSERT por correo que el UNIQUE tenga que rebotar.
         ya_guardados = numeros_ya_guardados(conexion_db)
+        ya_bold = bold.ids_ya_guardados(conexion_db) if bold.tablas_listas(conexion_db) else None
+        if ya_bold is None:
+            logging.warning("Faltan las tablas del datafono (npm run migrar); los correos de Bold esperan.")
         for uid in nuevos:
             try:
-                if procesar_correo(cliente, conexion_db, uid, ya_guardados):
+                if procesar_correo(cliente, conexion_db, uid, ya_guardados, ya_bold):
                     resueltos.add(uid)
             except Exception:
                 # Un correo raro no puede tumbar el proceso. Queda el detalle
@@ -361,7 +380,7 @@ def escuchar(cliente):
     while True:
         cliente.idle()
         logging.info(
-            "En IDLE, esperando correos de Nequi (refresco en %d minuto(s)).",
+            "En IDLE, esperando correos de Nequi y Bold (refresco en %d minuto(s)).",
             SEGUNDOS_REFRESCO_IDLE // 60,
         )
 

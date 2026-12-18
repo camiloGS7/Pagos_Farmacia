@@ -22,6 +22,50 @@ async function brebDelDia(db, fecha) {
   return rows[0];
 }
 
+/**
+ * El datafono (Bold) de un dia, desde la vista v_tarjeta_diaria:
+ *   total        lo que vendio el datafono (cierres de Bold + turno abierto)
+ *   cantidad     cuantas ventas
+ *   comprobantes cuantos comprobantes de venta llegaron
+ *   faltan       ventas que Bold conto y cuyo comprobante no llego (aviso)
+ *   hayDatos     false si Bold no tiene nada ese dia
+ * Si la base aun no tiene las tablas de Bold (migracion 003), es un dia sin datos.
+ */
+async function tarjetaDelDia(db, fecha) {
+  const vacio = { total: 0, cantidad: 0, comprobantes: 0, faltan: 0, conCierreBold: false, hayDatos: false };
+  try {
+    const { rows } = await db.query(
+      `SELECT total, cantidad, comprobantes, faltan, con_cierre_bold
+         FROM v_tarjeta_diaria WHERE fecha = $1::date`,
+      [fecha]
+    );
+    if (!rows.length) return vacio;
+    const f = rows[0];
+    return {
+      total: f.total,
+      cantidad: f.cantidad,
+      comprobantes: f.comprobantes,
+      faltan: f.faltan,
+      conCierreBold: f.con_cierre_bold,
+      hayDatos: true,
+    };
+  } catch (error) {
+    if (error.code === "42P01") return vacio;
+    throw error;
+  }
+}
+
+/**
+ * La tarjeta que cuenta en el cierre, con la misma regla de v_ventas_diarias:
+ * lo que Gloria escribio si lo corrigio a mano; si no, lo de Bold; y si Bold
+ * no tiene nada ese dia, lo que quedo guardado (o 0 en un borrador).
+ */
+function tarjetaQueCuenta(guardado, bold) {
+  if (guardado && guardado.tarjeta_editada) return guardado.tarjeta_total;
+  if (bold.hayDatos) return bold.total;
+  return guardado ? guardado.tarjeta_total : 0;
+}
+
 /** La fila de cierres_caja de un dia y sus egresos, o null si no hay cierre. */
 async function cierreGuardado(db, fecha, { bloquear = false } = {}) {
   const { rows } = await db.query(
@@ -60,17 +104,26 @@ async function leerCierre(db, fecha) {
   // `fiados` es solo informativo: lo que se fio y lo que se abono ese dia. No
   // entra en ninguna formula del cuadre; sirve para entender el efectivo
   // (un abono en efectivo entra a la caja igual que una venta).
-  const [guardado, vivo, fiados] = await Promise.all([
+  const [guardado, vivo, fiados, bold] = await Promise.all([
     cierreGuardado(db, fecha),
     brebDelDia(db, fecha),
     fiadosDelDia(db, fecha),
+    tarjetaDelDia(db, fecha),
   ]);
+  // La tarjeta sale sola de Bold. `tarjetaAuto` es lo que quedaria si Gloria
+  // no la corrige; `tarjetaEditada` dice si la corrigio.
+  const tarjetaAuto = tarjetaQueCuenta(guardado && { ...guardado, tarjeta_editada: false }, bold);
+  const tarjeta = {
+    tarjetaBold: bold,
+    tarjetaAuto,
+    tarjetaEditada: Boolean(guardado && guardado.tarjeta_editada),
+  };
 
   if (!guardado) {
     const base = await baseSugerida(db, fecha);
     const datos = {
       brebTotal: vivo.total,
-      tarjetaTotal: 0,
+      tarjetaTotal: tarjetaAuto,
       baseInicial: base,
       efectivoContado: 0,
       egresos: [],
@@ -86,6 +139,7 @@ async function leerCierre(db, fecha) {
       brebEnVivo: vivo,
       notas: null,
       fiados,
+      ...tarjeta,
       ...datos,
       calculado: calcularCierre(datos),
     };
@@ -93,7 +147,7 @@ async function leerCierre(db, fecha) {
 
   const datos = {
     brebTotal: guardado.breb_total,
-    tarjetaTotal: guardado.tarjeta_total,
+    tarjetaTotal: tarjetaQueCuenta(guardado, bold),
     baseInicial: guardado.base_inicial,
     efectivoContado: guardado.efectivo_contado,
     egresos: guardado.egresos,
@@ -109,6 +163,7 @@ async function leerCierre(db, fecha) {
     brebEnVivo: vivo,
     notas: guardado.notas,
     fiados,
+    ...tarjeta,
     ...datos,
     calculado: calcularCierre(datos),
   };
@@ -146,9 +201,10 @@ async function diasDeVentas(db, desde, hasta, hoy) {
       breb: f.breb_total || 0,
       brebCantidad: f.breb_cantidad || 0,
       brebAlCerrar: f.breb_al_cerrar ?? null,
-      // Sin cierre no hay tarjeta ni efectivo que mostrar: null, y la pantalla
-      // pone una raya en vez de un $ 0 que parece dato.
-      tarjeta: cerrado ? f.tarjeta_total : null,
+      // La tarjeta llega sola de Bold, haya cierre o no. El efectivo si
+      // depende del cierre: sin el, null y la pantalla pone una raya en vez de
+      // un $ 0 que parece dato.
+      tarjeta: f.tarjeta_total || 0,
       efectivo: cerrado ? f.efectivo_venta : null,
       baseInicial: cerrado ? f.base_inicial : null,
       efectivoContado: cerrado ? f.efectivo_contado : null,
@@ -183,6 +239,8 @@ async function resumenVentas(db, desde, hasta, hoy) {
 module.exports = {
   APROBADA,
   brebDelDia,
+  tarjetaDelDia,
+  tarjetaQueCuenta,
   cierreGuardado,
   leerCierre,
   diasDeVentas,
