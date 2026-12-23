@@ -525,7 +525,8 @@ export default function CierreDia({ fecha, irAVentas }) {
   const pdf = async () => {
     setDescargando(true);
     try {
-      const nombre = await descargar(`/api/reportes/pdf${query({ desde: fecha, hasta: fecha })}`, `cierre_${fecha}.pdf`);
+      const nombre = await descargar(`/api/reportes/pdf${query({ desde: fecha, hasta: fecha })}`, `cierre_${fecha}.pdf`, mostrar);
+      if (!nombre) return;
       if (movil) mostrar({ titulo: `Se descargó ${nombre}` });
       else setMensaje(`Se descargó ${nombre}`);
     } catch (e) {
@@ -609,7 +610,7 @@ export default function CierreDia({ fecha, irAVentas }) {
       {tardio !== 0 && (
         <Aviso tono="info" icono={<Iconos.Alerta />}
           titulo={tardio > 0 ? `Llegaron ${pesos(tardio)} en Bre-B después del cierre.` : `El Bre-B cambió ${pesos(tardio)} después del cierre.`}
-          accion={<Button variante="secundario" onClick={() => enviar(original)} disabled={mutacion.isPending}>Actualizar cierre</Button>} />
+          accion={<Button variante="secundario" onClick={() => enviar(original)} ocupado={mutacion.isPending}>Actualizar cierre</Button>} />
       )}
 
       {movil ? (

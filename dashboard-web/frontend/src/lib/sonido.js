@@ -16,10 +16,11 @@ function preparar() {
 }
 
 if (typeof window !== "undefined") {
+  // Se queda escuchando a proposito: el iPhone apaga el audio cada vez que la
+  // app pasa a segundo plano, y hay que despertarlo en el siguiente toque.
   const desbloquear = () => {
-    preparar()?.resume?.();
-    window.removeEventListener("pointerdown", desbloquear);
-    window.removeEventListener("keydown", desbloquear);
+    const ctx = preparar();
+    if (ctx && ctx.state !== "running") ctx.resume?.().catch?.(() => {});
   };
   window.addEventListener("pointerdown", desbloquear);
   window.addEventListener("keydown", desbloquear);

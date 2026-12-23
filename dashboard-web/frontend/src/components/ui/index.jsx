@@ -7,6 +7,7 @@
 import { useEffect, useId, useRef } from "react";
 import { createPortal } from "react-dom";
 
+import { useIndicador } from "../../hooks/useMovimiento.js";
 import { cifras } from "../../lib/format.js";
 import { Iconos } from "./Iconos.jsx";
 
@@ -56,13 +57,17 @@ export function CabeceraCard({ titulo, id, subtitulo, children, nivel = 2 }) {
  * si no, como grupo de botones con aria-pressed.
  */
 export function Segmented({ opciones, valor, onCambio, etiqueta, oscuro = false, pestanas = false, ancho = false, className }) {
+  const ref = useRef(null);
+  const indicador = useIndicador(ref, ".seg-opcion.activo", valor);
   return (
     <div
+      ref={ref}
       role={pestanas ? "tablist" : "group"}
       aria-label={etiqueta}
-      className={unir("seg", oscuro && "seg-oscuro", ancho && "seg-ancho", className)}
+      className={unir("seg", indicador && "con-indicador", oscuro && "seg-oscuro", ancho && "seg-ancho", className)}
       style={ancho ? { gridTemplateColumns: `repeat(${opciones.length}, minmax(0, 1fr))` } : undefined}
     >
+      {indicador && <span className="seg-indicador" style={indicador} aria-hidden="true" />}
       {opciones.map((o) => {
         const activo = o.valor === valor;
         return (
@@ -119,19 +124,30 @@ export function Punto({ color, cuadrado = false, tam }) {
   );
 }
 
-export function Button({ variante = "primario", icono, children, className, type = "button", ...resto }) {
+/**
+ * `ocupado`: esta guardando o descargando. Muestra un circulo de carga en el
+ * sitio del icono y no deja tocarlo dos veces.
+ */
+export function Button({ variante = "primario", icono, children, className, type = "button", ocupado = false, disabled, ...resto }) {
   return (
-    <button type={type} className={unir("btn", `btn-${variante}`, className)} {...resto}>
-      {icono}
+    <button
+      type={type}
+      className={unir("btn", `btn-${variante}`, ocupado && "ocupado", className)}
+      disabled={disabled || ocupado}
+      aria-busy={ocupado || undefined}
+      {...resto}
+    >
+      {ocupado ? <span className="giro" aria-hidden="true" /> : icono}
       {children}
     </button>
   );
 }
 
-export function BotonIcono({ etiqueta, children, className, ...resto }) {
+export function BotonIcono({ etiqueta, children, className, ocupado = false, disabled, ...resto }) {
   return (
-    <button type="button" aria-label={etiqueta} title={etiqueta} className={unir("btn-icono", className)} {...resto}>
-      {children}
+    <button type="button" aria-label={etiqueta} title={etiqueta} className={unir("btn-icono", ocupado && "ocupado", className)}
+      disabled={disabled || ocupado} aria-busy={ocupado || undefined} {...resto}>
+      {ocupado ? <span className="giro" aria-hidden="true" /> : children}
     </button>
   );
 }

@@ -6,6 +6,9 @@
  * el mismo dominio.
  */
 
+import { anotarConexion } from "./conexion.js";
+import { esAppDeIphone } from "./pwa.js";
+
 export class ErrorApi extends Error {
   constructor(estado, cuerpo) {
     super(cuerpo?.error || `Error ${estado}`);
@@ -30,18 +33,43 @@ export async function pedir(ruta, { metodo = "GET", cuerpo, signal } = {}) {
     });
   } catch (error) {
     if (error.name === "AbortError") throw error;
+    anotarConexion(false);
     throw new ErrorApi(0, { error: "Sin conexión" });
   }
+  anotarConexion(true);
   const datos = await respuesta.json().catch(() => ({}));
   if (!respuesta.ok) throw new ErrorApi(respuesta.status, datos);
   return datos;
 }
 
 /**
- * Descarga un archivo de la API (PDF o CSV): fetch -> blob -> enlace temporal.
- * Devuelve el nombre con que se guardo, para el aviso de confirmacion.
+ * En la app instalada del iPhone un PDF se abre a pantalla completa y sin
+ * boton para volver. Alli se usa la hoja de compartir del sistema, que deja
+ * guardarlo en Archivos, imprimirlo o mandarlo por WhatsApp.
+ *
+ * iOS solo la abre como respuesta a un toque reciente. Si el archivo se demoro
+ * y ese toque ya caduco, sale un aviso con el boton "Abrir".
  */
-export async function descargar(ruta, nombrePorDefecto) {
+async function compartirArchivo(archivo, mostrar) {
+  try {
+    await navigator.share({ files: [archivo] });
+  } catch (error) {
+    if (error.name === "AbortError") return; // Gloria cerro la hoja
+    mostrar({
+      titulo: "Tu archivo está listo",
+      texto: archivo.name,
+      duracion: 30000,
+      accion: { texto: "Abrir", alTocar: () => navigator.share({ files: [archivo] }).catch(() => {}) },
+    });
+  }
+}
+
+/**
+ * Descarga un archivo de la API (PDF o CSV): fetch -> blob -> enlace temporal.
+ * Devuelve el nombre con que se guardo, para el aviso de confirmacion, o null
+ * si se entrego por la hoja de compartir (que ya es su propia confirmacion).
+ */
+export async function descargar(ruta, nombrePorDefecto, mostrar) {
   let respuesta;
   try {
     respuesta = await fetch(ruta);
@@ -56,7 +84,16 @@ export async function descargar(ruta, nombrePorDefecto) {
     /filename="([^"]+)"/.exec(disposicion)?.[1] ||
     nombrePorDefecto;
 
-  const url = URL.createObjectURL(await respuesta.blob());
+  const blob = await respuesta.blob();
+  if (esAppDeIphone()) {
+    const archivo = new File([blob], nombre, { type: blob.type.split(";")[0] });
+    if (navigator.canShare?.({ files: [archivo] })) {
+      await compartirArchivo(archivo, mostrar);
+      return null;
+    }
+  }
+
+  const url = URL.createObjectURL(blob);
   const enlace = document.createElement("a");
   enlace.href = url;
   enlace.download = nombre;
@@ -82,8 +119,13 @@ export function query(parametros) {
 /**
  * Abre un PDF de la API en una pestaña nueva, en el visor del navegador, que
  * es desde donde se imprime (en el celular, desde "Compartir > Imprimir").
+ * En la app del iPhone va directo a la hoja de compartir, que trae Imprimir.
  */
-export function verPdf(ruta) {
+export function verPdf(ruta, nombrePorDefecto, mostrar) {
+  if (esAppDeIphone()) {
+    descargar(ruta, nombrePorDefecto, mostrar).catch((e) => mostrar({ titulo: mensajeDeError(e) }));
+    return;
+  }
   window.open(`${ruta}${ruta.includes("?") ? "&" : "?"}ver=1`, "_blank", "noopener");
 }
 

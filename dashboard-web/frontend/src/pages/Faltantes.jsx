@@ -103,7 +103,7 @@ function Anotar({ sugerencias, alAnotar, guardando, movil }) {
           <input id={`${id}-c`} className="campo-texto" type="text" maxLength={40} autoComplete="off" enterKeyHint="done"
             placeholder={movil ? "Cantidad" : "Cantidad (opcional)"} value={cantidad} onChange={(e) => setCantidad(e.target.value)} />
         </div>
-        <Button type="submit" variante="primario" icono={<Iconos.Mas />} disabled={guardando}>Anotar</Button>
+        <Button type="submit" variante="primario" icono={<Iconos.Mas />} ocupado={guardando}>Anotar</Button>
       </div>
       <div className="anotar-pie">
         <Segmented opciones={MOTIVOS} valor={motivo} onCambio={setMotivo} etiqueta="Por qué falta" ancho={movil} />
@@ -193,7 +193,7 @@ function FormularioFaltante({ f, alCerrar, guardar, mover, quitar, ocupado }) {
       {error && <span className="error-campo" role="alert">{error}</span>}
       <div className="hoja-botones">
         <Button variante="secundario" onClick={alCerrar}>Cancelar</Button>
-        <Button variante="primario" onClick={enviar} disabled={ocupado}>Guardar</Button>
+        <Button variante="primario" onClick={enviar} ocupado={ocupado}>Guardar</Button>
       </div>
       <div className="hoja-extras">
         {f.estado !== "pendiente" && (
@@ -262,8 +262,8 @@ export default function Faltantes() {
   const pdf = async () => {
     setDescargando(true);
     try {
-      const nombre = await descargar("/api/faltantes/pdf", "faltantes.pdf");
-      mostrar({ titulo: `Se descargó ${nombre}` });
+      const nombre = await descargar("/api/faltantes/pdf", "faltantes.pdf", mostrar);
+      if (nombre) mostrar({ titulo: `Se descargó ${nombre}` });
     } catch (e) {
       mostrar({ titulo: mensajeDeError(e) });
     } finally {
@@ -287,7 +287,7 @@ export default function Faltantes() {
       <h1>Faltantes</h1>
       <div className="encabezado-acciones">
         <Button variante="secundario" icono={<Iconos.Copiar />} onClick={copiarLista} disabled={!hayPendientes}>Copiar lista</Button>
-        <Button variante="secundario" icono={<Iconos.Descargar />} onClick={pdf} disabled={descargando || !datos || (!hayPendientes && !pedidos.length)}>
+        <Button variante="secundario" icono={<Iconos.Descargar />} onClick={pdf} ocupado={descargando} disabled={!datos || (!hayPendientes && !pedidos.length)}>
           Descargar PDF
         </Button>
         <BotonTema tema={tema.efectivo} alternar={tema.alternar} />
@@ -326,7 +326,7 @@ export default function Faltantes() {
               <Iconos.Mensaje />
               {movil ? "WhatsApp" : "Enviar por WhatsApp"}
             </a>
-            <Button variante="secundario" icono={<Iconos.Imprimir />} onClick={() => verPdf("/api/faltantes/pdf")}>Imprimir</Button>
+            <Button variante="secundario" icono={<Iconos.Imprimir />} onClick={() => verPdf("/api/faltantes/pdf", "faltantes.pdf", mostrar)}>Imprimir</Button>
           </div>
         )}
       </CabeceraCard>
@@ -441,7 +441,7 @@ export default function Faltantes() {
           <BotonIcono etiqueta="Copiar la lista por pedir" className="btn-icono-plano" onClick={copiarLista} disabled={!hayPendientes}>
             <Iconos.Copiar tam={22} />
           </BotonIcono>
-          <BotonIcono etiqueta="Descargar PDF de faltantes" className="btn-icono-plano" onClick={pdf} disabled={descargando || (!hayPendientes && !pedidos.length)}>
+          <BotonIcono etiqueta="Descargar PDF de faltantes" className="btn-icono-plano" onClick={pdf} ocupado={descargando} disabled={!hayPendientes && !pedidos.length}>
             <Iconos.Descargar tam={22} />
           </BotonIcono>
         </>,

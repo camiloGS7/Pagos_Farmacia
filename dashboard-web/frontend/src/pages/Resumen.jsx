@@ -7,6 +7,7 @@
 import { useMemo, useState } from "react";
 
 import { useApp } from "../App.jsx";
+import { Celebracion } from "../components/Celebracion.jsx";
 import GraficaVentas from "../components/GraficaVentas.jsx";
 import { HojaPago } from "../components/DetallePago.jsx";
 import { BotonTema } from "../components/Navegacion.jsx";
@@ -15,6 +16,7 @@ import {
   Aviso, Button, Card, CabeceraCard, CampoBusqueda, CargandoCard, Chip, HeroCard, Punto,
 } from "../components/ui/index.jsx";
 import { Iconos } from "../components/ui/Iconos.jsx";
+import { useConteo } from "../hooks/useMovimiento.js";
 import { mensajeDeError } from "../lib/api.js";
 import { agruparBancos, banco } from "../lib/bancos.js";
 import { useFaltantes, useFiados, usePagosDeHoy } from "../lib/consultas.js";
@@ -36,14 +38,28 @@ function datafonoDeHoy(datos) {
   return fila ? { total: fila.total, pagos: fila.pagos } : { total: 0, pagos: 0 };
 }
 
+/** Un medio de pago dentro de "Recaudado hoy": nombre, monto y cuantos pagos. */
+function Medio({ color, nombre, total, pagos }) {
+  const visto = useConteo(total);
+  return (
+    <div className="medio">
+      <dt><Punto color={color} />{nombre}</dt>
+      <dd className="medio-monto num">{pesos(visto)}</dd>
+      <dd className="medio-pagos">{pagos ? plural(pagos, "pago", "pagos") : "Sin pagos"}</dd>
+    </div>
+  );
+}
+
 function Recaudado({ datos, hoy }) {
   const meta = datos.meta;
   const datafono = datafonoDeHoy(datos);
   const fraccion = meta > 0 ? Math.min(1, datos.total / meta) : 0;
   const faltan = Math.max(0, meta - datos.total);
   const v = variacion(datos.variacion.total);
+  const total = useConteo(datos.total);
   return (
     <HeroCard className="recaudado" aria-labelledby="recaudado-t" style={{ "--crece": 3, "--base": "440px" }}>
+      <Celebracion cumplida={meta > 0 && datos.total >= meta} fecha={hoy} />
       <div className="recaudado-arriba">
         <h2 id="recaudado-t" className="hero-etiqueta">Recaudado hoy</h2>
         {datos.ultimoPago && (
@@ -51,7 +67,7 @@ function Recaudado({ datos, hoy }) {
         )}
       </div>
       <div>
-        <span className="recaudado-monto num">{pesos(datos.total)}</span>
+        <span className="recaudado-monto num">{pesos(total)}</span>
         <p className="recaudado-variacion">
           {v ? (
             <>
@@ -62,10 +78,11 @@ function Recaudado({ datos, hoy }) {
             "Ayer a esta hora todavía no había pagos."
           ) : null}
         </p>
-        <p className="recaudado-medios num">
-          Bre-B {pesos(datos.total - datafono.total)} · Datáfono {pesos(datafono.total)}
-        </p>
       </div>
+      <dl className="medios">
+        <Medio color="var(--b-breb)" nombre="Bre-B" total={datos.total - datafono.total} pagos={datos.pagos - datafono.pagos} />
+        <Medio color="var(--m-tarjeta)" nombre="Datáfono" total={datafono.total} pagos={datafono.pagos} />
+      </dl>
       <div className="meta">
         <div className="meta-arriba">
           <span>Meta del día · <strong>{porcentaje(fraccion)}</strong></span>
@@ -293,6 +310,7 @@ function PorBanco({ datos, estilo }) {
 }
 
 function UltimosPagos({ datos, hoy, movil, alAbrir, estilo }) {
+  const { recienLlegados } = useApp();
   const filas = datos.ultimos;
   return (
     <Card aria-labelledby="ultimos-t" style={{ display: "flex", flexDirection: "column", gap: 12, ...estilo }}>
@@ -309,7 +327,7 @@ function UltimosPagos({ datos, hoy, movil, alAbrir, estilo }) {
           {filas.map((p) => {
             const b = banco(p.banco);
             return (
-              <li key={p.id}>
+              <li key={p.id} className={recienLlegados.has(p.id) ? "fila-nueva" : undefined}>
                 <button type="button" className="fila-tactil" onClick={() => alAbrir(p)}>
                   <span className="fila-tactil-textos">
                     <span className="fila-tactil-titulo">{p.pagador || "Sin nombre"}</span>
@@ -336,7 +354,7 @@ function UltimosPagos({ datos, hoy, movil, alAbrir, estilo }) {
               {filas.map((p) => {
                 const b = banco(p.banco);
                 return (
-                  <tr key={p.id}>
+                  <tr key={p.id} className={recienLlegados.has(p.id) ? "fila-nueva" : undefined}>
                     <td className="celda-hora">{cuandoFue(p.fechaHora, hoy)}</td>
                     <td className="celda-nombre">{p.pagador || "Sin nombre"}</td>
                     <td><span className="banco-etiqueta"><Punto color={b.color} />{b.label}</span></td>

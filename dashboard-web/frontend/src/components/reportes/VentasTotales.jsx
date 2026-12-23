@@ -65,7 +65,8 @@ export default function VentasTotales() {
     setDescargando(true);
     setMensaje("");
     try {
-      const nombre = await descargar(`/api/reportes/pdf${query({ desde, hasta, tipo: "ventas" })}`, "ventas.pdf");
+      const nombre = await descargar(`/api/reportes/pdf${query({ desde, hasta, tipo: "ventas" })}`, "ventas.pdf", mostrar);
+      if (!nombre) return;
       if (movil) mostrar({ titulo: `Se descargó ${nombre}` });
       else setMensaje(`Se descargó ${nombre}`);
     } catch (e) {
@@ -98,7 +99,7 @@ export default function VentasTotales() {
   );
 
   const iconoPdf = movil && slotSuperior && createPortal(
-    <BotonIcono etiqueta="Descargar PDF" className="btn-icono-plano" onClick={pdf} disabled={descargando || !d}>
+    <BotonIcono etiqueta="Descargar PDF" className="btn-icono-plano" onClick={pdf} ocupado={descargando} disabled={!d}>
       <Iconos.Descargar tam={22} />
     </BotonIcono>,
     slotSuperior
@@ -121,7 +122,7 @@ export default function VentasTotales() {
       </div>
       <div className="ventas-controles-der">
         {mensaje && <span className="ventas-pdf-nota" role="status">{mensaje}</span>}
-        <Button variante="secundario" icono={<Iconos.Descargar />} onClick={pdf} disabled={descargando || !d}>
+        <Button variante="secundario" icono={<Iconos.Descargar />} onClick={pdf} ocupado={descargando} disabled={!d}>
           {descargando ? "Descargando…" : "Descargar PDF"}
         </Button>
       </div>

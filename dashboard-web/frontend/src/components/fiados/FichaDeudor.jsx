@@ -109,8 +109,8 @@ export default function FichaDeudor({ id, alCerrar }) {
   const pdf = async () => {
     setDescargando(true);
     try {
-      const nombre = await descargar(rutaPdf, `fiado_${d.id}.pdf`);
-      mostrar({ titulo: `Se descargó ${nombre}` });
+      const nombre = await descargar(rutaPdf, `fiado_${d.id}.pdf`, mostrar);
+      if (nombre) mostrar({ titulo: `Se descargó ${nombre}` });
     } catch (e) {
       mostrar({ titulo: mensajeDeError(e) });
     } finally {
@@ -177,11 +177,11 @@ export default function FichaDeudor({ id, alCerrar }) {
               WhatsApp
             </a>
           )}
-          <Button variante="secundario" icono={<Iconos.Descargar />} onClick={pdf} disabled={descargando}
+          <Button variante="secundario" icono={<Iconos.Descargar />} onClick={pdf} ocupado={descargando}
             title="Descargar el estado de cuenta en PDF" aria-label="Descargar el estado de cuenta en PDF">
             PDF
           </Button>
-          <Button variante="secundario" icono={<Iconos.Imprimir />} onClick={() => verPdf(rutaPdf)}
+          <Button variante="secundario" icono={<Iconos.Imprimir />} onClick={() => verPdf(rutaPdf, `fiado_${d.id}.pdf`, mostrar)}
             title="Abrir el estado de cuenta para imprimirlo">
             Imprimir
           </Button>

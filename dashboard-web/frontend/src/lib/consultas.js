@@ -16,7 +16,14 @@ export const clienteConsultas = new QueryClient({
     queries: {
       staleTime: 20000,
       retry: (intentos, error) => error?.estado !== 400 && error?.estado !== 503 && intentos < 2,
+      // Por defecto, sin internet TanStack Query deja las peticiones "en
+      // pausa": las consultas se quedarian cargando para siempre y un cierre
+      // guardado sin señal se mandaria solo mas tarde, sin que Gloria lo sepa.
+      // Con "always" fallan de una vez y la pantalla lo dice.
+      networkMode: "always",
+      refetchOnReconnect: true,
     },
+    mutations: { networkMode: "always" },
   },
 });
 

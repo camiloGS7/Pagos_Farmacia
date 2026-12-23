@@ -10,6 +10,9 @@
  * null` la saca de la barra inferior).
  */
 
+import { useRef } from "react";
+
+import { useIndicador } from "../hooks/useMovimiento.js";
 import { haceCuanto } from "../lib/format.js";
 import { BotonIcono } from "./ui/index.jsx";
 import { Iconos, Logo } from "./ui/Iconos.jsx";
@@ -44,6 +47,8 @@ export function estadoCaptura(ultimoPago, enHorario) {
 }
 
 export function BarraLateral({ pagina, captura }) {
+  const ref = useRef(null);
+  const indicador = useIndicador(ref, ".lateral-item.activo", pagina);
   return (
     <aside className="barra-lateral" aria-label="Menú">
       <div className="lateral-marca">
@@ -54,7 +59,8 @@ export function BarraLateral({ pagina, captura }) {
         </div>
       </div>
 
-      <nav aria-label="Principal" className="lateral-nav">
+      <nav ref={ref} aria-label="Principal" className={"lateral-nav" + (indicador ? " con-indicador" : "")}>
+        {indicador && <span className="lateral-indicador" style={indicador} aria-hidden="true" />}
         {SECCIONES.map(({ pagina: p, etiqueta, Icono }) => (
           <a
             key={p}
@@ -125,8 +131,11 @@ export function BarraSuperior({ titulo, pagina, tema, alternarTema, refAcciones 
 }
 
 export function BarraInferior({ pagina }) {
+  const ref = useRef(null);
+  const indicador = useIndicador(ref, ".nav-tab.activo .nav-tab-icono", pagina);
   return (
-    <nav className="barra-inferior" aria-label="Principal">
+    <nav ref={ref} className={"barra-inferior" + (indicador ? " con-indicador" : "")} aria-label="Principal">
+      {indicador && <span className="nav-indicador" style={indicador} aria-hidden="true" />}
       {SECCIONES_MOVIL.map(({ pagina: p, movil, Icono }) => (
         <a
           key={p}

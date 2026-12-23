@@ -7,9 +7,11 @@ import { useAhora } from "./hooks/useAhora.js";
 import { useBreakpoint } from "./hooks/useBreakpoint.js";
 import { useTema } from "./hooks/useTema.js";
 import { banco } from "./lib/bancos.js";
+import { useConexion } from "./lib/conexion.js";
 import { useConfiguracion, useResumenHoy } from "./lib/consultas.js";
 import { HORA_RECORDATORIO_CIERRE, enHorario } from "./lib/fechas.js";
 import { pesos } from "./lib/format.js";
+import { registrarApp } from "./lib/pwa.js";
 import { useRuta } from "./lib/ruta.js";
 import { sonarPago } from "./lib/sonido.js";
 
@@ -33,26 +35,37 @@ const TITULOS_MOVIL = { resumen: "Farmacia Glosar", pagos: "Pagos", fiados: "Fia
 
 /**
  * Avisa cuando entra un pago nuevo: toast, sonido (si esta activado) y
- * recarga de las listas que lo muestran. Compara contra el ultimo pago visto;
- * la primera carga no avisa nada.
+ * recarga de las listas que lo muestran. Compara contra los pagos ya vistos;
+ * la primera carga no avisa nada. No se puede comparar "el id mas alto": los
+ * del datafono llegan con id negativo (vista v_pagos).
+ * Devuelve los ids recien llegados, para resaltarlos en las listas.
  */
+const NINGUNO = new Set();
+
 function useAvisoPagoNuevo(resumen, sonido) {
-  const ultimoVisto = useRef(null);
+  const vistos = useRef(null);
+  const [recienLlegados, setRecienLlegados] = useState(NINGUNO);
   const { mostrar } = useToast();
   const cliente = useQueryClient();
+
+  // El resaltado dura lo mismo que su animacion (fila-nueva en estilos.css).
+  useEffect(() => {
+    if (!recienLlegados.size) return undefined;
+    const reloj = setTimeout(() => setRecienLlegados(NINGUNO), 4000);
+    return () => clearTimeout(reloj);
+  }, [recienLlegados]);
 
   useEffect(() => {
     const ultimos = resumen?.ultimos;
     if (!ultimos) return;
-    const masNuevo = ultimos[0]?.id ?? 0;
-    if (ultimoVisto.current === null) {
-      ultimoVisto.current = masNuevo;
+    if (vistos.current === null) {
+      vistos.current = new Set(ultimos.map((p) => p.id));
       return;
     }
-    if (masNuevo <= ultimoVisto.current) return;
-
-    const nuevos = ultimos.filter((p) => p.id > ultimoVisto.current);
-    ultimoVisto.current = masNuevo;
+    const nuevos = ultimos.filter((p) => !vistos.current.has(p.id));
+    if (!nuevos.length) return;
+    nuevos.forEach((p) => vistos.current.add(p.id));
+    setRecienLlegados(new Set(nuevos.map((n) => n.id)));
     const p = nuevos[0];
     const extra = nuevos.length > 1 ? ` · y ${nuevos.length - 1} más` : "";
     mostrar({
@@ -66,6 +79,8 @@ function useAvisoPagoNuevo(resumen, sonido) {
     cliente.invalidateQueries({ queryKey: ["cierre"] });
     cliente.invalidateQueries({ queryKey: ["captura"] });
   }, [resumen, sonido, mostrar, cliente]);
+
+  return recienLlegados;
 }
 
 /** A las 9 p. m., si no hay cierre del dia, un aviso una sola vez por dia. */
@@ -85,6 +100,43 @@ function useRecordatorioCierre(ahora, resumen, activo) {
   }, [ahora, resumen, activo, mostrar]);
 }
 
+/**
+ * Mientras no hay internet, vuelve a pedir lo que esta en pantalla cada 10 s y
+ * apenas el equipo recupera la señal. refetchOnReconnect no basta: si la app
+ * se abrio ya sin internet, TanStack Query no se entera de que volvio.
+ */
+const REINTENTO_MS = 10000;
+function useRecuperarConexion(conectada) {
+  const cliente = useQueryClient();
+  useEffect(() => {
+    if (conectada) return undefined;
+    const reintentar = () => cliente.invalidateQueries({ refetchType: "active" });
+    const reloj = setInterval(reintentar, REINTENTO_MS);
+    window.addEventListener("online", reintentar);
+    return () => {
+      clearInterval(reloj);
+      window.removeEventListener("online", reintentar);
+    };
+  }, [conectada, cliente]);
+}
+
+/** Si se desplego una version nueva con la app abierta, ofrece recargar. */
+function useVersionNueva() {
+  const { mostrar } = useToast();
+  useEffect(
+    () =>
+      registrarApp(() =>
+        mostrar({
+          titulo: "Hay una versión nueva",
+          texto: "Guarda antes de actualizar.",
+          duracion: 0,
+          accion: { texto: "Actualizar", alTocar: () => window.location.reload() },
+        })
+      ),
+    [mostrar]
+  );
+}
+
 export default function App() {
   const ruta = useRuta();
   const tamano = useBreakpoint();
@@ -98,7 +150,10 @@ export default function App() {
   const [slotSuperior, setSlotSuperior] = useState(null);
   const principal = useRef(null);
 
-  useAvisoPagoNuevo(resumen.data, avisos?.sonido);
+  const recienLlegados = useAvisoPagoNuevo(resumen.data, avisos?.sonido);
+  useVersionNueva();
+  const conectada = useConexion();
+  useRecuperarConexion(conectada);
   useRecordatorioCierre(ahora, resumen.data, avisos?.recordarCierre);
 
   const captura = estadoCaptura(resumen.data?.ultimoPago, enHorario(ahora));
@@ -111,7 +166,7 @@ export default function App() {
     document.title = `${seccion.etiqueta} · Farmacia Glosar`;
   }, [ruta.pagina, seccion]);
 
-  const valor = { ruta, tamano, tema, ahora, resumen, config, captura, slotAccion, slotSuperior, principal };
+  const valor = { ruta, tamano, tema, ahora, resumen, config, captura, recienLlegados, slotAccion, slotSuperior, principal };
 
   return (
     <Contexto.Provider value={valor}>
@@ -128,6 +183,13 @@ export default function App() {
             alternarTema={tema.alternar}
             refAcciones={setSlotSuperior}
           />
+          <div role="status" className="sin-internet-caja">
+            {!conectada && (
+              <p className="sin-internet">
+                <strong>Sin internet.</strong> Lo que ves puede no estar al día.
+              </p>
+            )}
+          </div>
           <main id="contenido" className="principal" ref={principal} tabIndex={-1}>
             <div className="contenido">
               <Pagina />

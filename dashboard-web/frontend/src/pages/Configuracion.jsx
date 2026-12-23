@@ -58,18 +58,18 @@ function Meta({ meta, guardar, movil }) {
             {movil ? (
               <>
                 <Button variante="secundario" onClick={() => setValor(meta)}>Cancelar</Button>
-                <Button variante="primario" onClick={confirmar} disabled={guardar.isPending}>Guardar</Button>
+                <Button variante="primario" onClick={confirmar} ocupado={guardar.isPending}>Guardar</Button>
               </>
             ) : (
               <>
-                <Button variante="primario" onClick={confirmar} disabled={guardar.isPending}>Guardar</Button>
+                <Button variante="primario" onClick={confirmar} ocupado={guardar.isPending}>Guardar</Button>
                 <Button variante="fantasma" onClick={() => setValor(meta)}>Cancelar</Button>
               </>
             )}
           </div>
         )}
         {guardada && !cambio && (
-          <span className="config-ok" role="status"><Iconos.Check />Meta guardada</span>
+          <span className="config-ok" role="status"><Iconos.Check className="check-dibujo" />Meta guardada</span>
         )}
       </div>
       {error && <span className="error-campo" role="alert">{error}</span>}

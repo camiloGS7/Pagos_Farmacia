@@ -36,7 +36,7 @@ function useRetrasado(valor, ms = 250) {
 }
 
 export default function Pagos() {
-  const { tamano, tema, ahora, ruta } = useApp();
+  const { tamano, tema, ahora, ruta, recienLlegados } = useApp();
   const movil = tamano === "movil";
   const { mostrar } = useToast();
   const hoy = ahora.fecha;
@@ -101,8 +101,8 @@ export default function Pagos() {
   const descargarCsv = async () => {
     setError(null);
     try {
-      const nombre = await descargar(`/api/pagos.csv${query(filtros)}`, "pagos.csv");
-      mostrar({ titulo: `Se descargó ${nombre}` });
+      const nombre = await descargar(`/api/pagos.csv${query(filtros)}`, "pagos.csv", mostrar);
+      if (nombre) mostrar({ titulo: `Se descargó ${nombre}` });
     } catch (e) {
       setError(mensajeDeError(e));
     }
@@ -164,7 +164,7 @@ export default function Pagos() {
   );
   const verMas = consulta.hasNextPage && (
     <div className="pagos-mas">
-      <Button variante="secundario" onClick={() => consulta.fetchNextPage()} disabled={consulta.isFetchingNextPage}>
+      <Button variante="secundario" onClick={() => consulta.fetchNextPage()} ocupado={consulta.isFetchingNextPage}>
         {consulta.isFetchingNextPage ? "Cargando…" : "Ver más pagos"}
       </Button>
     </div>
@@ -195,7 +195,7 @@ export default function Pagos() {
             {pagos.map((p) => {
               const b = banco(p.banco);
               return (
-                <li key={p.id}>
+                <li key={p.id} className={recienLlegados.has(p.id) ? "fila-nueva" : undefined}>
                   <button type="button" className="fila-tactil" style={{ minHeight: 64 }} onClick={() => setAbiertoId(p.id)}>
                     <span className="fila-tactil-textos">
                       <span className="fila-tactil-titulo">{p.pagador || "Sin nombre"}</span>
@@ -266,7 +266,7 @@ export default function Pagos() {
                 {pagos.map((p) => {
                   const b = banco(p.banco);
                   return (
-                    <tr key={p.id} className={"tabla-fila-accion" + (abiertoId === p.id ? " seleccionada" : "")} onClick={() => setAbiertoId(p.id)}>
+                    <tr key={p.id} className={"tabla-fila-accion" + (abiertoId === p.id ? " seleccionada" : "") + (recienLlegados.has(p.id) ? " fila-nueva" : "")} onClick={() => setAbiertoId(p.id)}>
                       <td className="celda-hora">{cuando(p)}</td>
                       <td>
                         <button type="button" className="nombre-btn" onClick={(e) => { e.stopPropagation(); setAbiertoId(p.id); }}>

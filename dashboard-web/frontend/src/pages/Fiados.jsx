@@ -110,8 +110,8 @@ export default function Fiados() {
   const pdf = async () => {
     setDescargando(true);
     try {
-      const nombre = await descargar("/api/fiados/pdf", "fiados.pdf");
-      mostrar({ titulo: `Se descargó ${nombre}` });
+      const nombre = await descargar("/api/fiados/pdf", "fiados.pdf", mostrar);
+      if (nombre) mostrar({ titulo: `Se descargó ${nombre}` });
     } catch (e) {
       mostrar({ titulo: mensajeDeError(e) });
     } finally {
@@ -129,7 +129,7 @@ export default function Fiados() {
     <header className="encabezado-pagina">
       <h1>Fiados</h1>
       <div className="encabezado-acciones">
-        <Button variante="secundario" icono={<Iconos.Descargar />} onClick={pdf} disabled={descargando || !datos?.totales.personas}>
+        <Button variante="secundario" icono={<Iconos.Descargar />} onClick={pdf} ocupado={descargando} disabled={!datos?.totales.personas}>
           Descargar PDF
         </Button>
         <Button variante="primario" icono={<Iconos.Mas />} onClick={() => setNuevo(true)} disabled={!datos}>Nuevo fiado</Button>
@@ -230,7 +230,7 @@ export default function Fiados() {
       {hojaNuevo}
 
       {movil && slotSuperior && createPortal(
-        <BotonIcono etiqueta="Descargar PDF de los fiados" className="btn-icono-plano" onClick={pdf} disabled={descargando || !totales.personas}>
+        <BotonIcono etiqueta="Descargar PDF de los fiados" className="btn-icono-plano" onClick={pdf} ocupado={descargando} disabled={!totales.personas}>
           <Iconos.Descargar tam={22} />
         </BotonIcono>,
         slotSuperior

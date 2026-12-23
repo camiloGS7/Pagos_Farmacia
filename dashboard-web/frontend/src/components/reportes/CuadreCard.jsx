@@ -40,7 +40,7 @@ export function AccionesCuadre({ c }) {
         <p id="confirmar-t">¿Guardar sin efectivo?</p>
         <div className="cuadre-botones">
           <Button variante="hero-borde" onClick={c.cancelarConfirmacion}>Cancelar</Button>
-          <Button variante="hero" onClick={c.guardarConfirmado} disabled={c.guardando}>Guardar así</Button>
+          <Button variante="hero" onClick={c.guardarConfirmado} ocupado={c.guardando}>Guardar así</Button>
         </div>
       </div>
     );
@@ -49,10 +49,10 @@ export function AccionesCuadre({ c }) {
   if (c.modo === "guardado") {
     return (
       <div className="cuadre-acciones">
-        <span className="cuadre-guardado" role="status"><Iconos.Check />{c.textoGuardado}</span>
+        <span className="cuadre-guardado" role="status"><Iconos.Check className="check-dibujo" />{c.textoGuardado}</span>
         <div className="cuadre-botones">
           <Button variante="hero-borde" icono={<Iconos.Editar />} onClick={c.editar}>Editar</Button>
-          <Button variante="hero-borde" icono={<Iconos.Descargar tam={16} />} onClick={c.pdf} disabled={c.descargando}>
+          <Button variante="hero-borde" icono={<Iconos.Descargar tam={16} />} onClick={c.pdf} ocupado={c.descargando}>
             Descargar PDF
           </Button>
         </div>
@@ -64,7 +64,7 @@ export function AccionesCuadre({ c }) {
   return (
     <div className="cuadre-acciones">
       {c.puedeGuardar && (
-        <Button variante="hero" onClick={c.guardar} disabled={c.guardando}>
+        <Button variante="hero" onClick={c.guardar} ocupado={c.guardando}>
           {c.guardando ? "Guardando…" : c.modo === "editando" ? "Guardar cambios" : "Guardar cierre del día"}
         </Button>
       )}
@@ -87,7 +87,7 @@ export function BarraAccionCierre({ c, neto }) {
         <span id="confirmar-m" style={{ fontWeight: 800 }}>¿Guardar sin efectivo?</span>
         <div className="barra-accion-botones">
           <Button variante="secundario" onClick={c.cancelarConfirmacion}>Cancelar</Button>
-          <Button variante="primario" onClick={c.guardarConfirmado} disabled={c.guardando}>Guardar así</Button>
+          <Button variante="primario" onClick={c.guardarConfirmado} ocupado={c.guardando}>Guardar así</Button>
         </div>
       </div>
     );
@@ -95,10 +95,10 @@ export function BarraAccionCierre({ c, neto }) {
   if (c.modo === "guardado") {
     return (
       <div className="barra-accion">
-        <span className="barra-accion-estado" role="status"><Iconos.Check />{c.textoGuardado}</span>
+        <span className="barra-accion-estado" role="status"><Iconos.Check className="check-dibujo" />{c.textoGuardado}</span>
         <div className="barra-accion-botones">
           <Button variante="secundario" onClick={c.editar}>Editar</Button>
-          <Button variante="secundario" onClick={c.pdf} disabled={c.descargando}>Descargar PDF</Button>
+          <Button variante="secundario" onClick={c.pdf} ocupado={c.descargando}>Descargar PDF</Button>
         </div>
       </div>
     );
@@ -112,7 +112,7 @@ export function BarraAccionCierre({ c, neto }) {
           <strong className="num">{pesos(neto)}</strong>
         </div>
         {c.puedeGuardar ? (
-          <Button variante="primario" onClick={c.guardar} disabled={c.guardando}>
+          <Button variante="primario" onClick={c.guardar} ocupado={c.guardando}>
             {c.guardando ? "Guardando…" : c.modo === "editando" ? "Guardar cambios" : "Guardar cierre"}
           </Button>
         ) : (

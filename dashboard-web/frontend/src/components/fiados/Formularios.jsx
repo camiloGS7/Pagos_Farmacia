@@ -28,7 +28,7 @@ function Botones({ alCerrar, alGuardar, guardando, texto, peligro = false }) {
   return (
     <div className="hoja-botones">
       <Button variante="secundario" onClick={alCerrar}>Cancelar</Button>
-      <Button variante={peligro ? "peligro" : "primario"} onClick={alGuardar} disabled={guardando}>
+      <Button variante={peligro ? "peligro" : "primario"} onClick={alGuardar} ocupado={guardando}>
         {guardando ? "Guardando…" : texto}
       </Button>
     </div>
