@@ -22,8 +22,9 @@ import { mensajeDeError, pedir, query } from "../../lib/api.js";
 import { borrarBorrador, guardarBorrador, leerBorrador } from "../../lib/borrador.js";
 import { calcularCierre } from "../../lib/cierre.js";
 import { aBorrador, cuerpo, desdeServidor, enReposo, hayCambios, reductor, tarjetaDe, versionDe } from "../../lib/estadoCierre.js";
+import { useCierresRecientes } from "../../lib/consultas.js";
 import { ahoraBogota, sumarDias } from "../../lib/fechas.js";
-import { diaConNumero, diaMedio, diaMes, fechaLarga, hora12, pesos, plural } from "../../lib/format.js";
+import { conArticulo, diaConNumero, diaMedio, diaMes, fechaLarga, hora12, pesos, plural } from "../../lib/format.js";
 import { revisarCierre } from "../../lib/revisionCierre.js";
 import { navegar } from "../../lib/ruta.js";
 import { Aviso, BotonIcono, Button, Card, CargandoCard, Pill } from "../ui/index.jsx";
@@ -36,8 +37,6 @@ import { porCerrar } from "./EstadoDia.jsx";
 import { Ingresos } from "./Ingresos.jsx";
 import { PreguntaRevision } from "./Revision.jsx";
 
-/** Cuantos dias atras se miran: para la lista, para lo pendiente y para saber que monto es normal. */
-const DIAS_RECIENTES = 30;
 /** Cuanto dura a la vista que se acaba de guardar (el sello cae en `cuadre-recien`). */
 const RECIEN_MS = 1200;
 /** Lo que hay para arrepentirse de quitar o descartar algo. */
@@ -49,7 +48,7 @@ const rutaDia = (dia, hoy) => (dia === hoy ? "/reportes/cierre" : `/reportes/cie
 /** "a las 8:52 p. m."; si fue otro dia, "el 21 dic a las 8:52 p. m." Ya trae el punto final. */
 function cuandoFue(instante, hoy) {
   const dia = ahoraBogota(new Date(instante)).fecha;
-  return `${dia === hoy ? "" : `el ${diaMes(dia)} `}a las ${hora12(instante)}`;
+  return `${dia === hoy ? "" : `el ${diaMes(dia)} `}a ${conArticulo(hora12(instante))}`;
 }
 
 /**
@@ -95,12 +94,7 @@ function Dia({ fecha, hoy, movil, slotEstado, irAVentas }) {
     queryFn: ({ signal }) => pedir(`/api/cierres/${fecha}`, { signal }),
   });
   const datos = consulta.data;
-
-  const rango = { desde: sumarDias(hoy, -DIAS_RECIENTES), hasta: sumarDias(hoy, -1) };
-  const recientes = useQuery({
-    queryKey: ["cierres", rango.desde, rango.hasta],
-    queryFn: ({ signal }) => pedir(`/api/cierres${query(rango)}`, { signal }),
-  });
+  const recientes = useCierresRecientes(hoy);
 
   const [estado, dispatch] = useReducer(reductor, null);
   const [error, setError] = useState(null);
@@ -265,7 +259,7 @@ function Dia({ fecha, hoy, movil, slotEstado, irAVentas }) {
     descargando,
     error,
     textoGuardado: datos.guardado
-      && `Guardado a las ${hora12(datos.creadoEn)}${datos.editado ? `, editado a las ${hora12(datos.actualizadoEn)}` : ""}`,
+      && `Guardado a ${conArticulo(hora12(datos.creadoEn))}${datos.editado ? `, editado a ${conArticulo(hora12(datos.actualizadoEn))}` : ""}`,
     guardar: () => guardar(estado),
     editar: () => dispatch({ tipo: "editar" }),
     cancelarEdicion: () => descartar("Cambios descartados"),
@@ -278,7 +272,7 @@ function Dia({ fecha, hoy, movil, slotEstado, irAVentas }) {
     guardado: { tono: "ok", texto: datos.editado ? "Guardado y editado" : "Guardado" },
   }[estado.modo];
 
-  const ayer = fecha === hoy && dias.find((d) => d.fecha === rango.hasta && porCerrar(d));
+  const ayer = fecha === hoy && dias.find((d) => d.fecha === sumarDias(hoy, -1) && porCerrar(d));
 
   const cuadre = (
     <Cuadre ref={cuadreRef} c={c} calc={calc} breb={breb} tarjeta={tarjetaDe(estado, datos)} contado={estado.contado || 0} pegado={!movil}>

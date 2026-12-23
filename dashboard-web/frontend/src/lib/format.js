@@ -8,6 +8,8 @@
  * mostraria el dia anterior.
  */
 
+import { sumarDias } from "./fechas.js";
+
 const DIAS = ["domingo", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado"];
 const DIAS_CORTOS = ["dom", "lun", "mar", "mié", "jue", "vie", "sáb"];
 const MESES = [
@@ -47,11 +49,17 @@ export function porcentaje(fraccion) {
   return `${Math.round((fraccion || 0) * 100)} %`;
 }
 
-/** 1.856 -> "↑ 185,6 %"; null -> null (no hay con que comparar) */
-export function variacion(fraccion) {
+/**
+ * Como va frente a otro periodo: { cambio: "↑ 12,4 %", frase: "frente a ayer" }.
+ * Sin cambio no hay flecha que celebrar: { cambio: null, frase: "Igual que ayer" }.
+ * null si no hay con que comparar.
+ */
+export function comparar(fraccion, contra) {
   if (fraccion === null || fraccion === undefined || !Number.isFinite(fraccion)) return null;
-  const flecha = fraccion >= 0 ? "↑" : "↓";
-  return `${flecha} ${Math.abs(fraccion * 100).toFixed(1).replace(".", ",")} %`;
+  const cifra = Math.abs(fraccion * 100).toFixed(1);
+  if (cifra === "0.0") return { cambio: null, baja: false, frase: `Igual que ${contra}` };
+  const baja = fraccion < 0;
+  return { cambio: `${baja ? "↓" : "↑"} ${cifra.replace(".", ",")} %`, baja, frase: `frente a ${contra}` };
 }
 
 function partes(iso) {
@@ -121,17 +129,38 @@ const FORMATO_HORA = new Intl.DateTimeFormat("en-CA", {
   hourCycle: "h23",
 });
 
+// Con espacios de no separacion: "p. m." y "2 h" no se parten entre dos renglones.
+const enDoce = (h, minutos) => `${h % 12 === 0 ? 12 : h % 12}:${minutos}\u00a0${h < 12 ? "a" : "p"}.\u00a0m.`;
+
 /** Un instante (ISO con zona, o Date) -> "9:42 p. m." en hora de Bogota. */
 export function hora12(momento) {
   if (!momento) return "";
   const v = {};
   for (const p of FORMATO_HORA.formatToParts(new Date(momento))) v[p.type] = p.value;
-  const h = Number(v.hour);
-  return `${h % 12 === 0 ? 12 : h % 12}:${v.minute} ${h < 12 ? "a. m." : "p. m."}`;
+  return enDoce(Number(v.hour), v.minute);
 }
 
-/** Saludo segun la hora de Bogota. */
+/** Cierra una frase. "p. m." ya trae su punto: no se le pone otro. */
+export const conPunto = (frase) => (frase.endsWith(".") ? frase : `${frase}.`);
+
+/** "9:42 p. m." -> "las 9:42 p. m."; la una es la unica en singular. */
+export const conArticulo = (hora) => `${hora.startsWith("1:") ? "la" : "las"} ${hora}`;
+
+/**
+ * Cuando llego un pago, como se diria: "hace 3 min", "a las 3:18 p. m.", "ayer a
+ * las 8:41 p. m.", "el 21 dic a las 8:41 p. m." `minutos` son los que han pasado.
+ */
+export function cuandoLlego(fechaHora, hoy, minutos) {
+  if (minutos !== null && minutos !== undefined && minutos < 60) return haceCuanto(minutos);
+  const dia = fechaHora.slice(0, 10);
+  const hora = `a ${conArticulo(enDoce(Number(fechaHora.slice(11, 13)), fechaHora.slice(14, 16)))}`;
+  if (dia === hoy) return hora;
+  return `${dia === sumarDias(hoy, -1) ? "ayer" : `el ${diaMes(dia)}`} ${hora}`;
+}
+
+/** Saludo segun la hora de Bogota. Antes de las 5 a. m. todavia es de noche. */
 export function saludo(hora) {
+  if (hora < 5) return "Buenas noches";
   if (hora < 12) return "Buenos días";
   if (hora < 19) return "Buenas tardes";
   return "Buenas noches";
@@ -141,9 +170,9 @@ export function saludo(hora) {
 export function haceCuanto(minutos) {
   if (minutos === null || minutos === undefined) return null;
   if (minutos < 1) return "hace un momento";
-  if (minutos < 60) return `hace ${minutos} min`;
+  if (minutos < 60) return `hace ${minutos}\u00a0min`;
   const horas = Math.floor(minutos / 60);
-  if (horas < 24) return `hace ${horas} h`;
+  if (horas < 24) return `hace ${horas}\u00a0h`;
   const dias = Math.floor(horas / 24);
   return dias === 1 ? "hace 1 día" : `hace ${dias} días`;
 }

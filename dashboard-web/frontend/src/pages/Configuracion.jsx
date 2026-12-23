@@ -13,9 +13,11 @@ import { useApp } from "../App.jsx";
 import { BotonTema } from "../components/Navegacion.jsx";
 import { Aviso, BotonGuardar, Button, Card, CabeceraCard, CargandoCard, MoneyInput, Pill, Segmented, Switch } from "../components/ui/index.jsx";
 import { Iconos } from "../components/ui/Iconos.jsx";
+import { sinMovimiento } from "../hooks/useMovimiento.js";
 import { mensajeDeError } from "../lib/api.js";
 import { useCaptura, useGuardarConfiguracion } from "../lib/consultas.js";
-import { diaMes, haceCuanto, hora24 } from "../lib/format.js";
+import { minutosDesdeElUltimo } from "../lib/estadoPagos.js";
+import { cuandoLlego } from "../lib/format.js";
 
 const TEMAS = [
   { valor: "claro", etiqueta: "Claro" },
@@ -70,40 +72,59 @@ function Meta({ meta }) {
   );
 }
 
+/** Lo que Gloria puede hacer en cada caso. Los pagos que falten entran solos: se leen del correo. */
+const AYUDANTE = "avísale a quien te ayuda con el sistema.";
+const QUE_HACER = {
+  "sin-pagos": [
+    "Confirma cada pago en la app del banco antes de entregar.",
+    `Si ya debieron llegar varios, ${AYUDANTE}`,
+    "No tienes que anotarlos: los que falten entran solos cuando se vuelva a leer el correo.",
+  ],
+  "sin-internet": [
+    "Revisa el wifi o los datos de este equipo.",
+    "Mientras vuelve, confirma cada pago en la app del banco.",
+  ],
+  "sin-servidor": [
+    "Espera un momento: la app lo intenta sola cada 10 segundos.",
+    "Mientras vuelve, confirma cada pago en la app del banco.",
+    `Si dura más de unos minutos, ${AYUDANTE}`,
+  ],
+};
+const TONO_PILL = { ok: "exito", espera: "neutro", aviso: "warn", falla: "warn" };
+
 /**
- * Estado de la captura: si estan entrando pagos y cuando llego el ultimo. Es
- * solo informativo; los pagos se registran solos desde el correo.
+ * Como va la lectura de los correos: el mismo estado del menu y del Resumen y,
+ * si algo anda mal, que hacer. El ultimo pago que se muestra es el de Bre-B: los
+ * del datafono llegan por otro lado y taparian que Bre-B dejo de entrar.
  */
 function Captura({ captura, estado, hoy }) {
   const ultimo = captura.data?.ultimoPago;
-  // La misma regla de la barra lateral: solo preocupa en horario de atencion.
-  const funcionando = !estado.detenida;
-  const textoUltimo = !ultimo
-    ? "Ninguno todavía"
-    : ultimo.fechaHora.slice(0, 10) === hoy
-      ? `hoy, ${hora24(ultimo.fechaHora)}`
-      : `${diaMes(ultimo.fechaHora)}, ${hora24(ultimo.fechaHora)}`;
-
+  const minutos = minutosDesdeElUltimo(captura.data, captura.dataUpdatedAt, Date.now());
+  const pasos = QUE_HACER[estado.tipo];
   return (
     <Card id="captura" aria-labelledby="captura-t">
-      <CabeceraCard id="captura-t" titulo="Captura de pagos" subtitulo="Lee los correos de Nequi, Daviplata y Bre-B.">
-        {captura.data && (
-          <Pill tono={funcionando ? "exito" : "warn"}>
-            <span className="punto" />
-            {funcionando ? "Funcionando" : ultimo ? `Sin pagos ${haceCuanto(ultimo.minutos)}` : "Sin pagos hoy"}
-          </Pill>
-        )}
+      <CabeceraCard id="captura-t" titulo="Captura de pagos" subtitulo="Lee los correos de Bre-B y del datáfono (Bold).">
+        <Pill tono={TONO_PILL[estado.tono]}><span className="punto" />{estado.titulo}</Pill>
       </CabeceraCard>
-      <dl className="captura-datos">
-        <dt>Último pago registrado</dt>
-        <dd>{textoUltimo}</dd>
-      </dl>
+      {pasos ? (
+        <ul className="captura-pasos">
+          {pasos.map((paso) => <li key={paso}>{paso}</li>)}
+        </ul>
+      ) : (
+        <p className="captura-texto">Los pagos entran solos: no tienes que hacer nada.</p>
+      )}
+      {captura.data && (
+        <dl className="captura-datos">
+          <dt>Último pago por Bre-B</dt>
+          <dd>{ultimo ? cuandoLlego(ultimo.fechaHora, hoy, minutos) : "Ninguno todavía"}</dd>
+        </dl>
+      )}
     </Card>
   );
 }
 
 export default function Configuracion() {
-  const { ruta, tamano, tema, config, ahora, captura: estadoCaptura } = useApp();
+  const { ruta, tamano, tema, config, ahora, estado } = useApp();
   const movil = tamano === "movil";
   const guardar = useGuardarConfiguracion();
   const captura = useCaptura();
@@ -113,7 +134,7 @@ export default function Configuracion() {
   const seccion = ruta.partes[0];
   useEffect(() => {
     if (!seccion || !datos) return;
-    document.getElementById(seccion)?.scrollIntoView({ block: "start", behavior: "smooth" });
+    document.getElementById(seccion)?.scrollIntoView({ block: "start", behavior: sinMovimiento() ? "auto" : "smooth" });
   }, [seccion, datos]);
 
   const avisos = datos?.avisos;
@@ -173,7 +194,7 @@ export default function Configuracion() {
         <Segmented opciones={TEMAS} valor={tema.preferencia} onCambio={tema.cambiar} etiqueta="Tema" ancho={movil} />
       </Card>
 
-      <Captura captura={captura} estado={estadoCaptura} hoy={ahora.fecha} />
+      <Captura captura={captura} estado={estado} hoy={ahora.fecha} />
     </div>
   );
 }

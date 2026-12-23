@@ -29,10 +29,6 @@ export function hoyBogota() {
   return ahoraBogota().fecha;
 }
 
-export function enHorario(ahora) {
-  return ahora.h >= HORARIO.abre && ahora.h < HORARIO.cierra;
-}
-
 export function sumarDias(fechaTexto, dias) {
   const [anio, mes, dia] = fechaTexto.split("-").map(Number);
   return new Date(Date.UTC(anio, mes - 1, dia + dias)).toISOString().slice(0, 10);

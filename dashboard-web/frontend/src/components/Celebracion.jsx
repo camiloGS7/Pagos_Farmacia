@@ -1,10 +1,11 @@
 /**
  * Confeti corto al cumplir la meta del dia. Una sola vez por dia en cada
- * equipo, y solo con el Resumen a la vista. Es decorativo: el texto "Meta
- * cumplida" ya esta en la tarjeta.
+ * equipo, y solo cuando la tarjeta del total esta a la vista: si se cumplio
+ * mientras se miraba otra cosa, celebra al llegar a ella. Es decorativo: el
+ * texto "Meta cumplida" ya esta en la tarjeta.
  */
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { sinMovimiento } from "../hooks/useMovimiento.js";
 
@@ -21,25 +22,31 @@ const PAPELES = Array.from({ length: 36 }, (_, i) => ({
   "--lado": `${((i * 29) % 60) - 30}px`,
 }));
 
+/** true si a este dia todavia no se le habia celebrado (y lo deja anotado). */
+function estrenar(fecha) {
+  try {
+    if (localStorage.getItem("meta-celebrada") === fecha) return false;
+    localStorage.setItem("meta-celebrada", fecha);
+    return true;
+  } catch {
+    return false; // sin donde anotarlo se repetiria cada vez: mejor nada
+  }
+}
+
 export function Celebracion({ cumplida, fecha }) {
+  const ref = useRef(null);
   const [activa, setActiva] = useState(false);
 
   useEffect(() => {
     if (!cumplida || sinMovimiento()) return undefined;
-    const celebrar = () => {
-      if (document.hidden) return;
-      document.removeEventListener("visibilitychange", celebrar);
-      try {
-        if (localStorage.getItem("meta-celebrada") === fecha) return;
-        localStorage.setItem("meta-celebrada", fecha);
-      } catch {
-        return; // sin donde anotarlo se repetiria cada vez: mejor nada
-      }
-      setActiva(true);
-    };
-    document.addEventListener("visibilitychange", celebrar);
-    celebrar();
-    return () => document.removeEventListener("visibilitychange", celebrar);
+    // Con la app escondida el navegador no avisa: espera a que se vea.
+    const observador = new IntersectionObserver(([tarjeta]) => {
+      if (!tarjeta.isIntersecting) return;
+      observador.disconnect();
+      if (estrenar(fecha)) setActiva(true);
+    }, { threshold: 0.6 });
+    observador.observe(ref.current);
+    return () => observador.disconnect();
   }, [cumplida, fecha]);
 
   useEffect(() => {
@@ -48,10 +55,9 @@ export function Celebracion({ cumplida, fecha }) {
     return () => clearTimeout(reloj);
   }, [activa]);
 
-  if (!activa) return null;
   return (
-    <div className="confeti" aria-hidden="true">
-      {PAPELES.map((estilo, i) => <span key={i} style={estilo} />)}
+    <div ref={ref} className="confeti" aria-hidden="true">
+      {activa && PAPELES.map((estilo, i) => <span key={i} style={estilo} />)}
     </div>
   );
 }

@@ -1,7 +1,9 @@
-import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 
-import { BarraInferior, BarraLateral, BarraSuperior, SECCIONES, estadoCaptura } from "./components/Navegacion.jsx";
+import { HojaPago } from "./components/DetallePago.jsx";
+import { FranjaEstado } from "./components/EstadoPagos.jsx";
+import { BarraInferior, BarraLateral, BarraSuperior, SECCIONES } from "./components/Navegacion.jsx";
 import { useToast } from "./components/ui/Toast.jsx";
 import { useAhora } from "./hooks/useAhora.js";
 import { useBreakpoint } from "./hooks/useBreakpoint.js";
@@ -10,8 +12,10 @@ import { useTema } from "./hooks/useTema.js";
 import { banco } from "./lib/bancos.js";
 import { useConexion } from "./lib/conexion.js";
 import { useConfiguracion, useResumenHoy } from "./lib/consultas.js";
-import { HORA_RECORDATORIO_CIERRE, enHorario } from "./lib/fechas.js";
+import { estadoPagos } from "./lib/estadoPagos.js";
+import { HORA_RECORDATORIO_CIERRE } from "./lib/fechas.js";
 import { pesos } from "./lib/format.js";
+import { loNuevo } from "./lib/pagos.js";
 import { registrarApp } from "./lib/pwa.js";
 import { navegar, useRuta } from "./lib/ruta.js";
 import { sonarPago } from "./lib/sonido.js";
@@ -25,8 +29,9 @@ import Configuracion from "./pages/Configuracion.jsx";
 
 /**
  * Lo que todas las pantallas comparten: tamaño de pantalla, tema, hora de
- * Bogota y los dos "huecos" del armazon movil donde una pantalla puede poner
- * botones propios (la barra de accion del cierre y el icono del PDF).
+ * Bogota, el estado de los pagos, `verPago` (abre el detalle de uno encima de
+ * lo que haya) y los dos "huecos" del armazon movil donde una pantalla puede
+ * poner botones propios (la barra de accion del cierre y el icono del PDF).
  */
 const Contexto = createContext(null);
 export const useApp = () => useContext(Contexto);
@@ -34,19 +39,32 @@ export const useApp = () => useContext(Contexto);
 const PAGINAS = { resumen: Resumen, pagos: Pagos, fiados: Fiados, faltantes: Faltantes, reportes: Reportes, configuracion: Configuracion };
 const TITULOS_MOVIL = { resumen: "Farmacia Glosar", pagos: "Pagos", fiados: "Fiados", faltantes: "Faltantes", reportes: "Reportes", configuracion: "Ajustes" };
 
+/** Lo que dice el aviso: un pago se presenta con nombre; varios, con su suma. */
+function textoDeLlegada({ pagos: [p], cuantos }) {
+  if (cuantos > 1) return `${cuantos} pagos nuevos`;
+  return p ? `${p.pagador || "Sin nombre"}, ${banco(p.banco).label}` : "Un pago que venía demorado";
+}
+
 /**
- * Avisa cuando entra un pago nuevo: toast, sonido (si esta activado) y
+ * Avisa cuando entra un pago nuevo: aviso flotante, sonido (si esta activado) y
  * recarga de las listas que lo muestran. Compara contra los pagos ya vistos;
  * la primera carga no avisa nada. No se puede comparar "el id mas alto": los
  * del datafono llegan con id negativo (vista v_pagos).
+ *
+ * Si llega otro mientras el aviso sigue a la vista, se suman en el mismo: asi
+ * ninguno se pierde en una racha. Tocarlo abre el pago, o la lista si son varios.
+ *
  * Devuelve los ids recien llegados, para resaltarlos en las listas.
  */
 const NINGUNO = new Set();
+const AVISO_PAGO = "pago";
 
-function useAvisoPagoNuevo(resumen, sonido) {
-  const vistos = useRef(null);
+function useAvisoPagoNuevo(resumen, sonido, verPago) {
+  const anterior = useRef(null);
+  const vistos = useRef(new Set());
+  const enElAviso = useRef(null);
   const [recienLlegados, setRecienLlegados] = useState(NINGUNO);
-  const { mostrar } = useToast();
+  const { mostrar, aLaVista } = useToast();
   const cliente = useQueryClient();
 
   // El resaltado dura lo mismo que su animacion (fila-nueva en estilos.css).
@@ -57,29 +75,35 @@ function useAvisoPagoNuevo(resumen, sonido) {
   }, [recienLlegados]);
 
   useEffect(() => {
-    const ultimos = resumen?.ultimos;
-    if (!ultimos) return;
-    if (vistos.current === null) {
-      vistos.current = new Set(ultimos.map((p) => p.id));
-      return;
-    }
-    const nuevos = ultimos.filter((p) => !vistos.current.has(p.id));
-    if (!nuevos.length) return;
-    nuevos.forEach((p) => vistos.current.add(p.id));
-    setRecienLlegados(new Set(nuevos.map((n) => n.id)));
-    const p = nuevos[0];
-    const extra = nuevos.length > 1 ? ` · y ${nuevos.length - 1} más` : "";
+    if (!resumen) return;
+    const antes = anterior.current;
+    anterior.current = resumen;
+    const llegaron = antes && loNuevo(vistos.current, antes, resumen);
+    resumen.ultimos.forEach((p) => vistos.current.add(p.id));
+    if (!llegaron) return;
+    setRecienLlegados((ids) => new Set([...ids, ...llegaron.pagos.map((p) => p.id)]));
+
+    const previo = aLaVista(AVISO_PAGO) && enElAviso.current;
+    const llegada = previo
+      ? { pagos: [...llegaron.pagos, ...previo.pagos], cuantos: previo.cuantos + llegaron.cuantos, total: previo.total + llegaron.total }
+      : llegaron;
+    enElAviso.current = llegada;
+    const { cuantos, total, pagos: [pago] } = llegada;
+    const cumplioLaMeta = resumen.meta > 0 && resumen.total >= resumen.meta && resumen.total - llegaron.total < resumen.meta;
     mostrar({
       tipo: "pago",
-      titulo: `Nuevo pago · ${pesos(p.monto)}`,
-      texto: `${banco(p.banco).label} · ${p.pagador || "Sin nombre"} · ahora${extra}`,
+      clave: AVISO_PAGO,
+      titulo: pesos(total),
+      texto: textoDeLlegada(llegada),
+      nota: cumplioLaMeta ? "Con esto cumples la meta del día" : undefined,
+      alTocar: () => (cuantos === 1 && pago ? verPago(pago) : navegar("/pagos")),
     });
     if (sonido) sonarPago();
     cliente.invalidateQueries({ queryKey: ["pagos"] });
     cliente.invalidateQueries({ queryKey: ["ventas"] });
     cliente.invalidateQueries({ queryKey: ["cierre"] });
     cliente.invalidateQueries({ queryKey: ["captura"] });
-  }, [resumen, sonido, mostrar, cliente]);
+  }, [resumen, sonido, mostrar, aLaVista, verPago, cliente]);
 
   return recienLlegados;
 }
@@ -112,15 +136,16 @@ function useRecordatorioCierre(ahora, resumen, activo, ruta) {
 }
 
 /**
- * Mientras no hay internet, vuelve a pedir lo que esta en pantalla cada 10 s y
- * apenas el equipo recupera la señal. refetchOnReconnect no basta: si la app
- * se abrio ya sin internet, TanStack Query no se entera de que volvio.
+ * Mientras falla el internet o el sistema, vuelve a pedir lo que esta en
+ * pantalla cada 10 s y apenas el equipo recupera la señal. refetchOnReconnect
+ * no basta: si la app se abrio ya sin internet, TanStack Query no se entera de
+ * que volvio.
  */
 const REINTENTO_MS = 10000;
-function useRecuperarConexion(conectada) {
+function useRecuperarConexion(falla) {
   const cliente = useQueryClient();
   useEffect(() => {
-    if (conectada) return undefined;
+    if (!falla) return undefined;
     const reintentar = () => cliente.invalidateQueries({ refetchType: "active" });
     const reloj = setInterval(reintentar, REINTENTO_MS);
     window.addEventListener("online", reintentar);
@@ -128,7 +153,7 @@ function useRecuperarConexion(conectada) {
       clearInterval(reloj);
       window.removeEventListener("online", reintentar);
     };
-  }, [conectada, cliente]);
+  }, [falla, cliente]);
 }
 
 /** Si se desplego una version nueva con la app abierta, ofrece recargar. */
@@ -162,25 +187,37 @@ export default function App() {
   const [slotAccion, setSlotAccion] = useState(null);
   const [slotSuperior, setSlotSuperior] = useState(null);
   const principal = useRef(null);
+  const [pagoAbierto, verPago] = useState(null);
 
-  const recienLlegados = useAvisoPagoNuevo(resumen.data, avisos?.sonido);
+  const conectada = useConexion();
+  const estado = estadoPagos({
+    conectada,
+    // Una peticion que no llego (estado 0) es de la red, que ya la cuenta `conectada`.
+    error: resumen.isError && resumen.error.estado !== 0 ? resumen.error : null,
+    datos: resumen.data,
+    actualizadoEn: resumen.dataUpdatedAt,
+    ahora,
+    reloj: Date.now(),
+  });
+
+  const recienLlegados = useAvisoPagoNuevo(resumen.data, avisos?.sonido, verPago);
   useVersionNueva();
   useEnVivo();
-  const conectada = useConexion();
-  useRecuperarConexion(conectada);
+  useRecuperarConexion(estado.tono === "falla");
   useRecordatorioCierre(ahora, resumen.data, avisos?.recordarCierre, ruta);
 
-  const captura = estadoCaptura(resumen.data?.ultimoPago, enHorario(ahora));
   const Pagina = PAGINAS[ruta.pagina];
   const seccion = SECCIONES.find((s) => s.pagina === ruta.pagina);
 
   // Al cambiar de pantalla se vuelve arriba y se actualiza el titulo de la pestaña.
-  useEffect(() => {
+  // Con useLayoutEffect va antes que los efectos de la pantalla: si ella baja hasta
+  // una seccion (#/configuracion/captura), esto no la devuelve.
+  useLayoutEffect(() => {
     principal.current?.scrollTo({ top: 0 });
     document.title = `${seccion.etiqueta} · Farmacia Glosar`;
   }, [ruta.pagina, seccion]);
 
-  const valor = { ruta, tamano, tema, ahora, resumen, config, captura, recienLlegados, slotAccion, slotSuperior, principal };
+  const valor = { ruta, tamano, tema, ahora, resumen, config, estado, recienLlegados, verPago, slotAccion, slotSuperior, principal };
 
   return (
     <Contexto.Provider value={valor}>
@@ -188,7 +225,7 @@ export default function App() {
         <a href="#contenido" className="saltar" onClick={(e) => { e.preventDefault(); principal.current?.focus(); }}>
           Saltar al contenido
         </a>
-        <BarraLateral pagina={ruta.pagina} captura={captura} />
+        <BarraLateral pagina={ruta.pagina} estado={estado} />
         <div className="marco">
           <BarraSuperior
             titulo={TITULOS_MOVIL[ruta.pagina]}
@@ -197,13 +234,7 @@ export default function App() {
             alternarTema={tema.alternar}
             refAcciones={setSlotSuperior}
           />
-          <div role="status" className="sin-internet-caja">
-            {!conectada && (
-              <p className="sin-internet">
-                <strong>Sin internet.</strong> Lo que ves puede no estar al día.
-              </p>
-            )}
-          </div>
+          <FranjaEstado estado={estado} hayDatos={Boolean(resumen.data)} />
           <main id="contenido" className="principal" ref={principal} tabIndex={-1}>
             <div className="contenido">
               <Pagina />
@@ -213,6 +244,7 @@ export default function App() {
           <BarraInferior pagina={ruta.pagina} />
         </div>
       </div>
+      <HojaPago pago={pagoAbierto} alCerrar={() => verPago(null)} />
     </Contexto.Provider>
   );
 }

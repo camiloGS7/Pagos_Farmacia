@@ -9,7 +9,8 @@
 
 import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { pedir } from "./api.js";
+import { pedir, query } from "./api.js";
+import { sumarDias } from "./fechas.js";
 
 export const clienteConsultas = new QueryClient({
   defaultOptions: {
@@ -47,6 +48,28 @@ export function usePagosDeHoy() {
     queryKey: ["pagos", "hoy", "busqueda"],
     queryFn: ({ signal }) => pedir("/api/pagos?periodo=hoy&limite=200", { signal }),
     refetchInterval: REFRESCO_MS,
+  });
+}
+
+/** Los de ayer, para cuando no esta entre los de hoy. Solo se piden si hace falta. */
+export function usePagosDeAyer(hoy, hacenFalta) {
+  return useQuery({
+    queryKey: ["pagos", "ayer", "busqueda", hoy],
+    queryFn: ({ signal }) => pedir("/api/pagos?periodo=ayer&limite=200", { signal }),
+    enabled: hacenFalta,
+  });
+}
+
+/**
+ * Los 30 dias antes de hoy, el mas reciente primero: cuales quedaron sin
+ * cerrar, cuanto se vendio ayer y que montos son normales en la caja.
+ */
+const DIAS_RECIENTES = 30;
+export function useCierresRecientes(hoy) {
+  const rango = { desde: sumarDias(hoy, -DIAS_RECIENTES), hasta: sumarDias(hoy, -1) };
+  return useQuery({
+    queryKey: ["cierres", rango.desde, rango.hasta],
+    queryFn: ({ signal }) => pedir(`/api/cierres${query(rango)}`, { signal }),
   });
 }
 

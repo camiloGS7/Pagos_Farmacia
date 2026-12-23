@@ -3,7 +3,7 @@
  * usan "Por banco" (Resumen) y "Por medio de pago" (Ventas totales, celular).
  */
 
-import { pesos, porcentaje } from "../lib/format.js";
+import { pesos, plural, porcentaje } from "../lib/format.js";
 import { Punto } from "./ui/index.jsx";
 
 export function BarraApilada({ partes, total, alto }) {
@@ -22,17 +22,15 @@ export function BarraApilada({ partes, total, alto }) {
   );
 }
 
-export function ListaReparto({ partes, total, mostrarCantidad = true, cantidadCorta = false }) {
+export function ListaReparto({ partes, total, mostrarCantidad = true }) {
   return (
     <ul className="reparto-lista">
       {partes.map((p) => (
         <li key={p.clave || p.label}>
           <Punto color={p.color} cuadrado />
           <span className="reparto-nombre">
-            {p.label}
-            {mostrarCantidad && (
-              <span> · {cantidadCorta ? p.pagos : `${p.pagos} ${p.pagos === 1 ? "pago" : "pagos"}`}</span>
-            )}
+            <span>{p.label}</span>
+            {mostrarCantidad && <span className="reparto-pagos">{plural(p.pagos, "pago", "pagos")}</span>}
           </span>
           <span className="reparto-monto num">{pesos(p.total)}</span>
           <span className="reparto-pct num">{porcentaje(total ? p.total / total : 0)}</span>

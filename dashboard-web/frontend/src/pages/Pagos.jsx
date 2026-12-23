@@ -40,13 +40,12 @@ export default function Pagos() {
   const movil = tamano === "movil";
   const hoy = ahora.fecha;
 
+  // Desde el Resumen se llega con lo que se buscaba (?q=) o con ?periodo=ayer.
   const [texto, setTexto] = useState(() => ruta.params.get("q") || "");
-  // Desde "¿Ya llegó el pago?" se llega con ?q=<referencia>&abrir=<id>: el
-  // pago es de hoy, asi que basta el periodo por defecto.
-  const [periodo, setPeriodo] = useState("hoy");
+  const [periodo, setPeriodo] = useState(() => PERIODOS.find((p) => p.valor === ruta.params.get("periodo"))?.valor || "hoy");
   const [fechas, setFechas] = useState(() => ({ desde: sumarDias(hoy, -6), hasta: hoy }));
   const [bancoElegido, setBancoElegido] = useState(null);
-  const [abiertoId, setAbiertoId] = useState(() => Number(ruta.params.get("abrir")) || null);
+  const [abiertoId, setAbiertoId] = useState(null);
   const [descargando, bajar] = useDescarga();
   const q = useRetrasado(texto.trim());
 

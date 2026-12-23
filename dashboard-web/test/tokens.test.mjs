@@ -54,7 +54,7 @@ const PARES = [
   ["side-text", "side", 4.5], ["side-muted", "side-card", 4.5], ["side-active", "side-active-bg>side", 4.5],
   // Lo que se distingue sin leer.
   ["campo", "surface", 3], ["campo", "raised", 3], ["campo", "bg", 3], ["switch-off", "surface", 3], ["btn", "surface", 3],
-  ["hero-campo", "hero", 3],
+  ["barra", "surface", 3], ["tip-bg", "surface", 3],
 ];
 
 for (const modo of [".t-claro", ".t-oscuro"]) {
@@ -70,10 +70,9 @@ for (const modo of [".t-claro", ".t-oscuro"]) {
     assert.deepEqual(malos, []);
   });
 
-  test(`${modo}: las barras de dias pasados se distinguen (55 % de opacidad)`, () => {
+  test(`${modo}: la barra de hoy no se confunde con las demas`, () => {
     const t = tokens(modo);
-    const [r, g, b] = color(t["hero-accent"]);
-    assert.ok(contraste([r, g, b, 0.55], color(t.hero)) >= 3);
+    assert.ok(contraste(color(t.brand), color(t.barra)) >= 1.7);
   });
 }
 

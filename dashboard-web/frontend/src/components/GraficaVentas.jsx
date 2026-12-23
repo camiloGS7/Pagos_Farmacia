@@ -8,10 +8,10 @@
  * bundle por cinco columnas de colores.
  *
  * Reglas del diseño: sin cuadricula, sin eje Y, sin linea de promedio (el
- * promedio va como texto) y sin etiqueta "Mejor". La barra de hoy va opaca y
- * el resto al 55 %; mas tenues no llegarian al contraste de 3 a 1. Con mas de
- * 10 barras no se escriben valores encima, y con muchas columnas la grafica
- * toma un ancho minimo y se desplaza de lado.
+ * promedio va como texto) y sin etiqueta "Mejor". La barra de hoy va con el
+ * verde de la marca y las demas con uno mas claro (--barra). Los valores se
+ * escriben encima mientras quepan (10 barras; 7 en el telefono), y con muchas
+ * columnas la grafica toma un ancho minimo y se desplaza de lado.
  */
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -20,10 +20,11 @@ import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useApp } from "../App.jsx";
 import { pedir, query } from "../lib/api.js";
 import { diasEntre, sumarDias } from "../lib/fechas.js";
+import { unir } from "../lib/clases.js";
 import {
-  diaMes, diaSemana, diaSemanaCorto, mesCorto, pesos, pesosCortos, plural, variacion,
+  comparar, diaMes, diaSemana, diaSemanaCorto, mesCorto, pesos, pesosCortos, plural,
 } from "../lib/format.js";
-import { BotonIcono, Dialogo, HeroCard, Segmented, Skeleton } from "./ui/index.jsx";
+import { BotonIcono, Card, Dialogo, Segmented, Skeleton } from "./ui/index.jsx";
 import { Iconos } from "./ui/Iconos.jsx";
 
 const RANGOS = [
@@ -35,20 +36,20 @@ const RANGOS = [
 const MAX_DIAS = 90;
 
 function titulo(datos, rango) {
-  if (rango === "hoy") return "Ventas · hoy, por hora";
-  if (rango === "7d") return "Ventas · últimos 7 días";
-  if (rango === "30d") return "Ventas · últimos 30 días";
+  if (rango === "hoy") return "Ventas de hoy, por hora";
+  if (rango === "7d") return "Ventas de los últimos 7 días";
+  if (rango === "30d") return "Ventas de los últimos 30 días";
   if (!datos) return "Ventas";
   return datos.desde === datos.hasta
-    ? `Ventas · ${diaMes(datos.desde)}`
-    : `Ventas · ${diaMes(datos.desde)} – ${diaMes(datos.hasta)}`;
+    ? `Ventas del ${diaMes(datos.desde)}`
+    : `Ventas del ${diaMes(datos.desde)} al ${diaMes(datos.hasta)}`;
 }
 
 function etiquetaPunto(p, unidad) {
   if (unidad === "hora") {
-    return `${p.clave}:00 – ${p.clave + 1}:00${p.actual ? " · en curso" : ""}`;
+    return `${p.clave}:00 a ${p.clave + 1}:00${p.actual ? ", en curso" : ""}`;
   }
-  return p.actual ? "Hoy · en curso" : `${diaSemana(p.clave)} ${diaMes(p.clave)}`;
+  return p.actual ? "Hoy, en curso" : `${diaSemana(p.clave)} ${diaMes(p.clave)}`;
 }
 
 /**
@@ -96,7 +97,7 @@ function Barras({ datos, lugar, activo, setActivo, altoMax }) {
   const n = puntos.length;
   const m = medidas(n, lugar, altoMax);
   const maximo = Math.max(...puntos.map((p) => p.total), 1) * 1.08;
-  const conValores = n <= 10;
+  const conValores = n <= (lugar === "movil" ? 7 : 10);
   const radio = m.ancho >= 26 ? "6px 6px 2px 2px" : "4px 4px 1px 1px";
   const tactil = lugar === "movil";
 
@@ -114,7 +115,6 @@ function Barras({ datos, lugar, activo, setActivo, altoMax }) {
           {puntos.map((p, i) => {
             const alto = Math.max(3, Math.round((p.total / maximo) * m.altoBarra));
             const elegido = activo === i;
-            const opacidad = p.actual ? 1 : elegido ? 0.8 : 0.55;
             const etiqueta = etiquetaPunto(p, unidad);
             let posicion = { left: "50%", transform: "translateX(-50%)" };
             if (i < 2) posicion = { left: 0 };
@@ -123,8 +123,7 @@ function Barras({ datos, lugar, activo, setActivo, altoMax }) {
               <button
                 key={p.clave}
                 type="button"
-                className={"barra-col" + (p.actual ? " actual" : "")}
-                aria-label={`${etiqueta}, ${pesos(p.total)}`}
+                className={unir("barra-col", p.actual && "actual", elegido && "elegida")}
                 aria-pressed={tactil ? elegido : undefined}
                 onClick={tactil ? () => setActivo(i) : undefined}
                 onMouseEnter={tactil ? undefined : () => setActivo(i)}
@@ -132,13 +131,11 @@ function Barras({ datos, lugar, activo, setActivo, altoMax }) {
                 onBlur={tactil ? undefined : () => setActivo(null)}
                 style={{ cursor: tactil ? "pointer" : "default" }}
               >
-                {conValores && <span className="barra-valor">{pesosCortos(p.total)}</span>}
-                <span
-                  className="barra"
-                  style={{ height: alto, maxWidth: m.ancho, borderRadius: radio, opacity: tactil && elegido ? 1 : opacidad }}
-                />
+                <span className="sr-only">{etiqueta}, {pesos(p.total)}</span>
+                {conValores && <span className="barra-valor" aria-hidden="true">{pesosCortos(p.total)}</span>}
+                <span className="barra" style={{ height: alto, maxWidth: m.ancho, borderRadius: radio }} />
                 {!tactil && elegido && (
-                  <span className="pista-barra" role="tooltip" style={{ bottom: alto + (conValores ? 30 : 12), ...posicion }}>
+                  <span className="pista-barra" aria-hidden="true" style={{ bottom: alto + (conValores ? 30 : 12), ...posicion }}>
                     <span className="pista-barra-fecha">{etiqueta}</span>
                     <span className="pista-barra-valor">{pesos(p.total)}</span>
                   </span>
@@ -147,7 +144,7 @@ function Barras({ datos, lugar, activo, setActivo, altoMax }) {
             );
           })}
         </div>
-        <div className="eje" aria-hidden="true" style={{ gap: m.gap }}>
+        <div className={unir("eje", n > 10 && "eje-fino")} aria-hidden="true" style={{ gap: m.gap }}>
           {puntos.map((p, i) => {
             const eje = ejeDe(p, i, n, unidad, lugar);
             return (
@@ -167,14 +164,13 @@ function Cifras({ datos, rango }) {
   const { unidad } = datos;
   let nota;
   if (rango === "hoy") {
-    nota = <><strong>{plural(datos.pagos, "pago", "pagos")}</strong> recibidos hasta ahora</>;
+    nota = <><strong>{plural(datos.pagos, "pago", "pagos")}</strong> hasta ahora</>;
   } else if (rango === "personalizado") {
     nota = <><strong>{plural(datos.puntos.length, "día", "días")}</strong> en el rango elegido</>;
   } else {
-    const v = variacion(datos.variacion);
-    const contra = rango === "7d" ? "frente a la semana pasada" : "frente a los 30 días anteriores";
-    nota = v
-      ? <><strong className={datos.variacion < 0 ? "baja" : undefined}>{v}</strong> {contra}</>
+    const c = comparar(datos.variacion, rango === "7d" ? "la semana pasada" : "los 30 días anteriores");
+    nota = c
+      ? <>{c.cambio && <strong className={c.baja ? "baja" : "sube"}>{c.cambio}</strong>} {c.frase}</>
       : "Sin datos del periodo anterior para comparar.";
   }
   return (
@@ -291,12 +287,12 @@ export default function GraficaVentas() {
   if (movil) {
     const elegido = seleccion !== null ? puntos[seleccion] : null;
     return (
-      <HeroCard className="grafica" aria-labelledby={idTitulo}>
+      <Card className="grafica" aria-labelledby={idTitulo}>
         <div className="grafica-cifras">
-          <h2 id={idTitulo} className="hero-etiqueta">{titulo(datos, rango)}</h2>
+          <h2 id={idTitulo} className="card-titulo">{titulo(datos, rango)}</h2>
           {datos ? <Cifras datos={datos} rango={rango} /> : <Skeleton alto={34} ancho="55%" />}
         </div>
-        <Segmented opciones={RANGOS} valor={rango} onCambio={setRango} etiqueta="Rango de la gráfica" oscuro ancho className="seg-auto" />
+        <Segmented opciones={RANGOS} valor={rango} onCambio={setRango} etiqueta="Rango de la gráfica" ancho className="seg-auto" />
         {selectorFechas}
         {elegido && (
           <div className="lectura" role="status">
@@ -305,20 +301,20 @@ export default function GraficaVentas() {
           </div>
         )}
         {cuerpo("movil", seleccion, setActivo)}
-      </HeroCard>
+      </Card>
     );
   }
 
   return (
     <>
-      <HeroCard className="grafica" aria-labelledby={idTitulo}>
+      <Card className="grafica" aria-labelledby={idTitulo}>
         <div className="grafica-arriba">
           <div className="grafica-cifras">
-            <h2 id={idTitulo} className="hero-etiqueta">{titulo(datos, rango)}</h2>
+            <h2 id={idTitulo} className="card-titulo">{titulo(datos, rango)}</h2>
             {datos ? <Cifras datos={datos} rango={rango} /> : <Skeleton alto={38} ancho={220} />}
           </div>
           <div className="grafica-controles">
-            <Segmented opciones={RANGOS} valor={rango} onCambio={setRango} etiqueta="Rango de la gráfica" oscuro />
+            <Segmented opciones={RANGOS} valor={rango} onCambio={setRango} etiqueta="Rango de la gráfica" />
             <BotonIcono etiqueta="Ampliar gráfica de ventas" onClick={() => setAmpliada(true)} disabled={!datos}>
               <Iconos.Ampliar />
             </BotonIcono>
@@ -326,16 +322,16 @@ export default function GraficaVentas() {
         </div>
         {selectorFechas}
         {cuerpo("tarjeta", activo, setActivo)}
-      </HeroCard>
+      </Card>
 
-      <Dialogo abierto={ampliada} alCerrar={() => setAmpliada(false)} idTitulo={`${idTitulo}-dlg`} className="card hero grafica">
+      <Dialogo abierto={ampliada} alCerrar={() => setAmpliada(false)} idTitulo={`${idTitulo}-dlg`} className="card grafica">
         <div className="grafica-arriba">
           <div className="grafica-cifras">
-            <h2 id={`${idTitulo}-dlg`} className="hero-etiqueta">{titulo(datos, rango)}</h2>
+            <h2 id={`${idTitulo}-dlg`} className="card-titulo">{titulo(datos, rango)}</h2>
             {datos && <Cifras datos={datos} rango={rango} />}
           </div>
           <div className="grafica-controles">
-            <Segmented opciones={RANGOS} valor={rango} onCambio={setRango} etiqueta="Rango de la gráfica" oscuro />
+            <Segmented opciones={RANGOS} valor={rango} onCambio={setRango} etiqueta="Rango de la gráfica" />
             <BotonIcono etiqueta="Cerrar gráfica ampliada" onClick={() => setAmpliada(false)} data-autofocus>
               <Iconos.Cerrar tam={18} />
             </BotonIcono>
@@ -347,11 +343,11 @@ export default function GraficaVentas() {
           <dl className="grafica-pie">
             <div>
               <dt>Más alto</dt>
-              <dd className="num">{etiquetaPunto(puntos.find((p) => p.clave === datos.masAlto.clave) || puntos[0], datos.unidad)} · {pesos(datos.masAlto.total)}</dd>
+              <dd className="num">{etiquetaPunto(puntos.find((p) => p.clave === datos.masAlto.clave) || puntos[0], datos.unidad)}: {pesos(datos.masAlto.total)}</dd>
             </div>
             <div>
               <dt>Más bajo</dt>
-              <dd className="num">{etiquetaPunto(puntos.find((p) => p.clave === datos.masBajo.clave) || puntos[0], datos.unidad)} · {pesos(datos.masBajo.total)}</dd>
+              <dd className="num">{etiquetaPunto(puntos.find((p) => p.clave === datos.masBajo.clave) || puntos[0], datos.unidad)}: {pesos(datos.masBajo.total)}</dd>
             </div>
             <div>
               <dt>{datos.unidad === "hora" ? "Promedio por hora" : "Promedio diario"}</dt>

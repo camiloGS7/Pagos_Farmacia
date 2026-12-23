@@ -1,6 +1,6 @@
 /**
  * Las tres piezas fijas del armazon:
- *   - BarraLateral (tablet y escritorio): logo, menu y estado de la captura.
+ *   - BarraLateral (tablet y escritorio): logo, menu y estado de los pagos.
  *   - BarraSuperior (celular): logo, titulo de la pantalla y botones de icono.
  *   - BarraInferior (celular): las cinco pestañas de todos los dias.
  * El CSS muestra cada una solo en su tamaño.
@@ -13,7 +13,6 @@
 import { useRef } from "react";
 
 import { useIndicador } from "../hooks/useMovimiento.js";
-import { haceCuanto } from "../lib/format.js";
 import { BotonIcono } from "./ui/index.jsx";
 import { Iconos, Logo } from "./ui/Iconos.jsx";
 
@@ -27,26 +26,7 @@ export const SECCIONES = [
 ];
 const SECCIONES_MOVIL = SECCIONES.filter((s) => s.movil);
 
-/**
- * El semaforo de la captura. Verde mientras entran pagos; ambar si van mas de
- * 2 horas sin pagos en horario de atencion (puede que el correo no se este
- * revisando).
- */
-export function estadoCaptura(ultimoPago, enHorario) {
-  const minutos = ultimoPago?.minutos ?? null;
-  const detenida = enHorario && (minutos === null || minutos >= 120);
-  return {
-    detenida,
-    titulo: detenida ? (minutos === null ? "Sin pagos hoy" : `Sin pagos ${haceCuanto(minutos)}`) : "Recibiendo pagos",
-    texto: detenida
-      ? "Toca para ver el estado."
-      : minutos === null
-        ? "Todavía no llegan pagos."
-        : `Último pago ${haceCuanto(minutos)}.`,
-  };
-}
-
-export function BarraLateral({ pagina, captura }) {
+export function BarraLateral({ pagina, estado }) {
   const ref = useRef(null);
   const indicador = useIndicador(ref, ".lateral-item.activo", pagina);
   return (
@@ -76,20 +56,14 @@ export function BarraLateral({ pagina, captura }) {
         ))}
       </nav>
 
-      <a
-        href="#/configuracion/captura"
-        className="lateral-estado"
-        title={`${captura.titulo}. ${captura.texto}`}
-        aria-label={`${captura.titulo}. ${captura.texto}`}
-      >
-        <span className="lateral-estado-fila" aria-hidden="true">
-          <span
-            className="punto"
-            style={{ background: captura.detenida ? "#E3B55C" : "var(--hero-accent)" }}
-          />
-          <span className="lateral-estado-titulo">{captura.titulo}</span>
+      {/* En la tablet solo se ve el punto: los textos quedan para el lector de
+          pantalla y, con el mouse encima, en el title. */}
+      <a href="#/configuracion/captura" className={`lateral-estado lateral-estado-${estado.tono}`} title={`${estado.titulo}. ${estado.detalle}`}>
+        <span className="lateral-estado-fila">
+          <span className="punto" aria-hidden="true" />
+          <span className="lateral-estado-titulo">{estado.titulo}</span>
         </span>
-        <span className="lateral-estado-texto" aria-hidden="true">{captura.texto}</span>
+        <span className="lateral-estado-texto">{estado.detalle}</span>
       </a>
     </aside>
   );

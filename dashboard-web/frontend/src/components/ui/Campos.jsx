@@ -241,6 +241,9 @@ export function CampoBusqueda({ id, valor, onCambio, etiqueta, placeholder, gran
         placeholder={placeholder}
         value={valor}
         onChange={(e) => onCambio(e.target.value)}
+        // Los resultados ya estan a la vista: en el telefono, "Buscar" solo
+        // esconde el teclado que los tapa.
+        onKeyDown={(e) => e.key === "Enter" && window.matchMedia("(pointer: coarse)").matches && e.target.blur()}
       />
       {valor && (
         <button

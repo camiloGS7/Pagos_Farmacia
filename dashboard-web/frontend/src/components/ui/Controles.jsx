@@ -94,7 +94,7 @@ export function BotonIcono({ etiqueta, children, className, ocupado = false, dis
  * programa: una sola parada con Tab, y flechas, Inicio y Fin para moverse. Si
  * no, es un grupo de botones con aria-pressed.
  */
-export function Segmented({ opciones, valor, onCambio, etiqueta, oscuro = false, pestanas = false, ancho = false, className }) {
+export function Segmented({ opciones, valor, onCambio, etiqueta, pestanas = false, ancho = false, className }) {
   const ref = useRef(null);
   const indicador = useIndicador(ref, ".seg-opcion.activo", valor);
 
@@ -113,7 +113,7 @@ export function Segmented({ opciones, valor, onCambio, etiqueta, oscuro = false,
       ref={ref}
       role={pestanas ? "tablist" : "group"}
       aria-label={etiqueta}
-      className={unir("seg", indicador && "con-indicador", oscuro && "seg-oscuro", ancho && "seg-ancho", className)}
+      className={unir("seg", indicador && "con-indicador", ancho && "seg-ancho", className)}
       style={ancho ? { gridTemplateColumns: `repeat(${opciones.length}, minmax(0, 1fr))` } : undefined}
       onKeyDown={pestanas ? alTeclear : undefined}
     >
