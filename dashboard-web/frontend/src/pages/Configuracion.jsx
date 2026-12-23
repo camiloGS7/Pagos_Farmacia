@@ -11,7 +11,7 @@ import { useEffect, useState } from "react";
 
 import { useApp } from "../App.jsx";
 import { BotonTema } from "../components/Navegacion.jsx";
-import { Aviso, Button, Card, CabeceraCard, MoneyInput, Pill, Segmented, Switch } from "../components/ui/index.jsx";
+import { Aviso, BotonGuardar, Button, Card, CabeceraCard, CargandoCard, MoneyInput, Pill, Segmented, Switch } from "../components/ui/index.jsx";
 import { Iconos } from "../components/ui/Iconos.jsx";
 import { mensajeDeError } from "../lib/api.js";
 import { useCaptura, useGuardarConfiguracion } from "../lib/consultas.js";
@@ -23,7 +23,9 @@ const TEMAS = [
   { valor: "auto", etiqueta: "Automático" },
 ];
 
-function Meta({ meta, guardar, movil }) {
+function Meta({ meta }) {
+  // Su propia mutacion: el chulo de "Guardar" no debe salir por mover un interruptor.
+  const guardar = useGuardarConfiguracion();
   const [valor, setValor] = useState(meta);
   const [guardada, setGuardada] = useState(false);
   const [error, setError] = useState("");
@@ -50,29 +52,20 @@ function Meta({ meta, guardar, movil }) {
           etiqueta="Meta diaria en pesos"
           ocultarEtiqueta
           valor={valor}
-          onCambio={(v) => { setValor(v); setGuardada(false); }}
+          onCambio={(v) => { setValor(v); setGuardada(false); setError(""); }}
           onKeyDown={(e) => e.key === "Enter" && cambio && confirmar()}
+          error={error}
         />
         {cambio && (
-          <div className={movil ? "config-meta-botones" : "egreso-form-botones"}>
-            {movil ? (
-              <>
-                <Button variante="secundario" onClick={() => setValor(meta)}>Cancelar</Button>
-                <Button variante="primario" onClick={confirmar} ocupado={guardar.isPending}>Guardar</Button>
-              </>
-            ) : (
-              <>
-                <Button variante="primario" onClick={confirmar} ocupado={guardar.isPending}>Guardar</Button>
-                <Button variante="fantasma" onClick={() => setValor(meta)}>Cancelar</Button>
-              </>
-            )}
+          <div className="config-meta-botones">
+            <Button variante="secundario" onClick={() => { setValor(meta); setError(""); }}>Cancelar</Button>
+            <BotonGuardar onClick={confirmar} mutacion={guardar}>Guardar</BotonGuardar>
           </div>
         )}
         {guardada && !cambio && (
           <span className="config-ok" role="status"><Iconos.Check className="check-dibujo" />Meta guardada</span>
         )}
       </div>
-      {error && <span className="error-campo" role="alert">{error}</span>}
     </Card>
   );
 }
@@ -138,7 +131,14 @@ export default function Configuracion() {
           accion={<Button variante="secundario" onClick={() => config.refetch()}>Intentar de nuevo</Button>} />
       )}
 
-      {datos && <Meta meta={datos.metaDiaria} guardar={guardar} movil={movil} />}
+      {config.isPending && (
+        <>
+          <CargandoCard forma="campos" filas={1} etiqueta="Cargando la configuración" />
+          <CargandoCard forma="lista" filas={3} />
+        </>
+      )}
+
+      {datos && <Meta meta={datos.metaDiaria} />}
 
       {avisos && (
         <Card className="avisos-card" aria-labelledby="avisos-t">

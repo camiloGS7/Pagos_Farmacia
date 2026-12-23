@@ -6,28 +6,10 @@
 import { useEffect, useState } from "react";
 
 import { banco } from "../lib/bancos.js";
+import { copiar } from "../lib/copiar.js";
 import { fechaCorta, hora24, pesos } from "../lib/format.js";
 import { BotonIcono, BottomSheet, Button, Punto } from "./ui/index.jsx";
 import { Iconos } from "./ui/Iconos.jsx";
-
-async function copiar(texto) {
-  try {
-    await navigator.clipboard.writeText(texto);
-    return true;
-  } catch {
-    // Sin permiso de portapapeles (http o navegador viejo): el metodo antiguo.
-    const area = document.createElement("textarea");
-    area.value = texto;
-    area.setAttribute("readonly", "");
-    area.style.position = "fixed";
-    area.style.opacity = "0";
-    document.body.appendChild(area);
-    area.select();
-    const ok = document.execCommand("copy");
-    area.remove();
-    return ok;
-  }
-}
 
 /** Busca el correo original en Gmail por el numero del pago. */
 function enlaceCorreo(pago) {
@@ -134,12 +116,12 @@ export function HojaPago({ pago, alCerrar }) {
     <BottomSheet abierto={Boolean(pago)} alCerrar={alCerrar} idTitulo="hoja-pago-t">
       {pago && (
         <>
-          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
-            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <div className="detalle-cabeza">
+            <div className="detalle-cabeza-textos">
               <span id="hoja-pago-t" className="kpi-etiqueta">{esDatafono(pago) ? "Venta con datáfono" : "Pago recibido"}</span>
               <span className="detalle-monto num">{pesos(pago.monto)}</span>
             </div>
-            <BotonIcono etiqueta="Cerrar" onClick={alCerrar} style={{ border: 0, background: "var(--raised)", borderRadius: 12 }}>
+            <BotonIcono etiqueta="Cerrar" className="btn-icono-suave" onClick={alCerrar}>
               <Iconos.Cerrar tam={18} />
             </BotonIcono>
           </div>

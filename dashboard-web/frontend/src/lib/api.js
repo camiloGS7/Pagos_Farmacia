@@ -58,6 +58,7 @@ async function compartirArchivo(archivo, mostrar) {
     mostrar({
       titulo: "Tu archivo está listo",
       texto: archivo.name,
+      clave: "archivo",
       duracion: 30000,
       accion: { texto: "Abrir", alTocar: () => navigator.share({ files: [archivo] }).catch(() => {}) },
     });
@@ -123,7 +124,7 @@ export function query(parametros) {
  */
 export function verPdf(ruta, nombrePorDefecto, mostrar) {
   if (esAppDeIphone()) {
-    descargar(ruta, nombrePorDefecto, mostrar).catch((e) => mostrar({ titulo: mensajeDeError(e) }));
+    descargar(ruta, nombrePorDefecto, mostrar).catch((e) => mostrar(avisoDeError(e, "descargar")));
     return;
   }
   window.open(`${ruta}${ruta.includes("?") ? "&" : "?"}ver=1`, "_blank", "noopener");
@@ -139,15 +140,33 @@ export function mensajeDeGuardado(error) {
   return mensajeDeError(error, "guardar");
 }
 
-/** El texto que ve Gloria cuando algo falla, segun el tipo de error. */
-export function mensajeDeError(error, accion = "cargar") {
-  if (error?.estado === 0) {
-    return accion === "guardar"
-      ? "No pudimos guardar. Revisa tu conexión e intenta de nuevo."
-      : "No pudimos cargar los datos. Revisa tu conexión.";
+const QUE_PASO = {
+  cargar: "No pudimos cargar los datos.",
+  guardar: "No pudimos guardar.",
+  descargar: "No pudimos descargar el archivo.",
+};
+
+/** Que paso y que puede hacer Gloria, segun el tipo de error. */
+function explicar(error, accion) {
+  if (error?.codigo === "sin-migrar") {
+    return { titulo: "Esta parte todavía no está lista.", texto: "Avísale a quien te ayuda con el sistema." };
   }
-  if (error?.codigo === "sin-migrar") return "Esta parte todavía no está lista. Avísale a quien te ayuda con el sistema.";
-  return accion === "guardar"
-    ? "No pudimos guardar. Intenta de nuevo en un momento."
-    : "No pudimos cargar los datos. Intenta de nuevo en un momento.";
+  const sinRed = error?.estado === 0;
+  return {
+    titulo: QUE_PASO[accion],
+    // Al cargar, el boton "Intentar de nuevo" ya va al lado del mensaje.
+    texto: !sinRed ? "Intenta de nuevo en un momento." : accion === "cargar" ? "Revisa tu conexión." : "Revisa tu conexión e intenta de nuevo.",
+  };
+}
+
+/** En una sola frase, para los avisos en banda y los formularios. */
+export function mensajeDeError(error, accion = "cargar") {
+  const { titulo, texto } = explicar(error, accion);
+  return `${titulo} ${texto}`;
+}
+
+/** Para mostrar(...): el aviso rojo, que no se va solo. */
+export function avisoDeError(error, accion = "guardar") {
+  if ([400, 404, 409].includes(error?.estado)) return { tipo: "error", titulo: mensajeDeGuardado(error) };
+  return { tipo: "error", ...explicar(error, accion) };
 }

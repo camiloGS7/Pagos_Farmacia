@@ -97,7 +97,7 @@ function useRecordatorioCierre(ahora, resumen, activo) {
     } catch {
       /* sin storage se avisa igual, una vez por carga */
     }
-    mostrar({ titulo: "Aún no cierras la caja de hoy", texto: "Ve a Reportes › Cierre del día.", duracion: 12000 });
+    mostrar({ tipo: "aviso", titulo: "Aún no cierras la caja de hoy", texto: "Ve a Reportes › Cierre del día." });
   }, [ahora, resumen, activo, mostrar]);
 }
 
@@ -128,6 +128,8 @@ function useVersionNueva() {
     () =>
       registrarApp(() =>
         mostrar({
+          tipo: "aviso",
+          clave: "version",
           titulo: "Hay una versión nueva",
           texto: "Guarda antes de actualizar.",
           duracion: 0,

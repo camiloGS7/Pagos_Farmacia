@@ -18,7 +18,8 @@ import { BotonTema } from "../components/Navegacion.jsx";
 import { Aviso, BotonIcono, Button, Card, CampoBusqueda, CargandoCard, HeroCard, Segmented } from "../components/ui/index.jsx";
 import { Iconos } from "../components/ui/Iconos.jsx";
 import { useToast } from "../components/ui/Toast.jsx";
-import { descargar, mensajeDeError } from "../lib/api.js";
+import { useDescarga } from "../hooks/useDescarga.js";
+import { mensajeDeError } from "../lib/api.js";
 import { useFiados } from "../lib/consultas.js";
 import { clave, fechaBreve } from "../lib/fiados.js";
 import { pesos, plural } from "../lib/format.js";
@@ -89,7 +90,7 @@ export default function Fiados() {
   const [texto, setTexto] = useState("");
   const [filtro, setFiltro] = useState("deben");
   const [nuevo, setNuevo] = useState(false);
-  const [descargando, setDescargando] = useState(false);
+  const [descargando, bajar] = useDescarga();
 
   const deudores = datos?.deudores || [];
   const q = clave(texto);
@@ -107,17 +108,7 @@ export default function Fiados() {
     return deudores.filter((d) => d.saldo > 0);
   }, [deudores, q, texto, filtro]);
 
-  const pdf = async () => {
-    setDescargando(true);
-    try {
-      const nombre = await descargar("/api/fiados/pdf", "fiados.pdf", mostrar);
-      if (nombre) mostrar({ titulo: `Se descargó ${nombre}` });
-    } catch (e) {
-      mostrar({ titulo: mensajeDeError(e) });
-    } finally {
-      setDescargando(false);
-    }
-  };
+  const pdf = () => bajar("/api/fiados/pdf", "fiados.pdf");
 
   const fiadoAnotado = (ficha) => {
     setNuevo(false);
@@ -147,8 +138,8 @@ export default function Fiados() {
             accion={<Button variante="secundario" onClick={() => consulta.refetch()}>Intentar de nuevo</Button>} />
         ) : (
           <>
-            <CargandoCard hero alto={150} etiqueta="Cargando los fiados" />
-            <CargandoCard alto={280} />
+            <CargandoCard hero className="fiados-total" etiqueta="Cargando los fiados" />
+            <CargandoCard forma="lista" filas={7} avatar />
           </>
         )}
       </>

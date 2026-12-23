@@ -10,7 +10,8 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 
 import { useApp } from "../../App.jsx";
-import { descargar, mensajeDeError, verPdf } from "../../lib/api.js";
+import { useDescarga } from "../../hooks/useDescarga.js";
+import { mensajeDeError, verPdf } from "../../lib/api.js";
 import { useFichaDeudor } from "../../lib/consultas.js";
 import { NOMBRE_MEDIO, enlaceWhatsApp, fechaBreve, haceDias, mensajeRecordatorio, telefonoBonito } from "../../lib/fiados.js";
 import { diasEntre } from "../../lib/fechas.js";
@@ -61,7 +62,7 @@ export default function FichaDeudor({ id, alCerrar }) {
   const consulta = useFichaDeudor(id);
   const [hoja, setHoja] = useState(null); // "fiado" | "abono" | "datos"
   const [anulando, setAnulando] = useState(null);
-  const [descargando, setDescargando] = useState(false);
+  const [descargando, bajar] = useDescarga();
 
   const volver = !escritorio && (
     <a className="btn btn-enlace ficha-volver" href="#/fiados">
@@ -87,8 +88,8 @@ export default function FichaDeudor({ id, alCerrar }) {
     return (
       <div className="ficha-columna">
         {volver}
-        <CargandoCard alto={220} etiqueta="Cargando la cuenta" />
-        <CargandoCard alto={200} />
+        <CargandoCard alto={280} etiqueta="Cargando la cuenta" />
+        <CargandoCard forma="lista" filas={5} />
       </div>
     );
   }
@@ -104,18 +105,6 @@ export default function FichaDeudor({ id, alCerrar }) {
     setAnulando(null);
     const s = ficha.deudor.saldo;
     mostrar({ titulo, texto: s > 0 ? `${ficha.deudor.nombre} queda debiendo ${pesos(s)}` : `${ficha.deudor.nombre} queda al día` });
-  };
-
-  const pdf = async () => {
-    setDescargando(true);
-    try {
-      const nombre = await descargar(rutaPdf, `fiado_${d.id}.pdf`, mostrar);
-      if (nombre) mostrar({ titulo: `Se descargó ${nombre}` });
-    } catch (e) {
-      mostrar({ titulo: mensajeDeError(e) });
-    } finally {
-      setDescargando(false);
-    }
   };
 
   const desde = d.desde ? diasEntre(d.desde, hoy) - 1 : null;
@@ -177,7 +166,7 @@ export default function FichaDeudor({ id, alCerrar }) {
               WhatsApp
             </a>
           )}
-          <Button variante="secundario" icono={<Iconos.Descargar />} onClick={pdf} ocupado={descargando}
+          <Button variante="secundario" icono={<Iconos.Descargar />} onClick={() => bajar(rutaPdf, `fiado_${d.id}.pdf`)} ocupado={descargando}
             title="Descargar el estado de cuenta en PDF" aria-label="Descargar el estado de cuenta en PDF">
             PDF
           </Button>

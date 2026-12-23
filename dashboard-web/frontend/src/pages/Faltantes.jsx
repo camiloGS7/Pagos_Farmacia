@@ -15,13 +15,18 @@ import { createPortal } from "react-dom";
 
 import { useApp } from "../App.jsx";
 import { BotonTema } from "../components/Navegacion.jsx";
-import { Aviso, BotonIcono, BottomSheet, Button, Card, CabeceraCard, CargandoCard, Pill, Segmented } from "../components/ui/index.jsx";
+import {
+  Aviso, BotonGuardar, BotonIcono, BottomSheet, Button, Card, CabeceraCard, CampoTexto, CargandoCard, Formulario, MensajeError, Pill,
+  Segmented, useCerrarHoja, useErrorDeCampo,
+} from "../components/ui/index.jsx";
 import { Iconos } from "../components/ui/Iconos.jsx";
 import { useToast } from "../components/ui/Toast.jsx";
-import { descargar, mensajeDeError, mensajeDeGuardado, pedir, verPdf } from "../lib/api.js";
+import { useDescarga } from "../hooks/useDescarga.js";
+import { avisoDeError, mensajeDeError, mensajeDeGuardado, pedir, verPdf } from "../lib/api.js";
 import { useEscrituraFaltantes, useFaltantes } from "../lib/consultas.js";
 import { ahoraBogota, diasEntre } from "../lib/fechas.js";
-import { copiar, enlaceWhatsApp, haceDias, textoFaltantes } from "../lib/fiados.js";
+import { copiar } from "../lib/copiar.js";
+import { enlaceWhatsApp, haceDias, textoFaltantes } from "../lib/fiados.js";
 import { plural } from "../lib/format.js";
 
 const MOTIVOS = [
@@ -39,23 +44,18 @@ function cuando(momento, hoy) {
  * Anotar al vuelo
  * ------------------------------------------------------------------ */
 
-function Anotar({ sugerencias, alAnotar, guardando, movil }) {
+function Anotar({ sugerencias, alAnotar, mutacion, movil }) {
   const id = useId();
   const campo = useRef(null);
+  const error = useErrorDeCampo();
   const [producto, setProducto] = useState("");
   const [cantidad, setCantidad] = useState("");
   const [motivo, setMotivo] = useState("agotado");
   const [nota, setNota] = useState("");
-  const [error, setError] = useState("");
 
-  const enviar = (e) => {
-    e.preventDefault();
-    if (producto.trim().length < 2) {
-      setError("Escribe qué producto falta.");
-      campo.current?.focus();
-      return;
-    }
-    alAnotar(
+  const enviar = () => {
+    if (producto.trim().length < 2) return error.marcar(`${id}-p`, "Escribe qué producto falta.");
+    return alAnotar(
       { producto: producto.trim(), cantidad: cantidad.trim() || null, motivo, nota: nota.trim() || null },
       {
         onSuccess: () => {
@@ -63,60 +63,61 @@ function Anotar({ sugerencias, alAnotar, guardando, movil }) {
           setProducto("");
           setCantidad("");
           setNota("");
-          setError("");
+          error.limpiar();
           campo.current?.focus();
         },
-        onError: (err) => setError(mensajeDeGuardado(err)),
+        onError: (err) => error.marcar(null, mensajeDeGuardado(err)),
       }
     );
   };
 
   return (
-    <Card as="form" className="anotar" onSubmit={enviar} aria-labelledby={`${id}-t`}>
+    <Formulario className="card anotar" alEnviar={enviar} aria-labelledby={`${id}-t`}>
       <div>
         <h2 id={`${id}-t`} className="card-titulo">¿Qué falta?</h2>
         <p className="card-sub">Anótalo apenas lo notes y no se te olvida al hacer el pedido.</p>
       </div>
       <div className="anotar-fila">
-        <div className="anotar-producto">
-          <label htmlFor={`${id}-p`} className="sr-only">Producto que falta</label>
-          <input
-            ref={campo}
-            id={`${id}-p`}
-            className="campo-texto"
-            type="text"
-            maxLength={120}
-            autoComplete="off"
-            autoCapitalize="sentences"
-            enterKeyHint="done"
-            list={`${id}-s`}
-            placeholder="Ej.: Dolex Gripa x 12"
-            value={producto}
-            onChange={(e) => { setProducto(e.target.value); setError(""); }}
-          />
-          <datalist id={`${id}-s`}>
-            {sugerencias.map((s) => <option key={s} value={s} />)}
-          </datalist>
-        </div>
-        <div className="anotar-cantidad">
-          <label htmlFor={`${id}-c`} className="sr-only">Cantidad (opcional)</label>
-          <input id={`${id}-c`} className="campo-texto" type="text" maxLength={40} autoComplete="off" enterKeyHint="done"
-            placeholder={movil ? "Cantidad" : "Cantidad (opcional)"} value={cantidad} onChange={(e) => setCantidad(e.target.value)} />
-        </div>
-        <Button type="submit" variante="primario" icono={<Iconos.Mas />} ocupado={guardando}>Anotar</Button>
+        <CampoTexto
+          ref={campo}
+          id={`${id}-p`}
+          etiqueta="Producto que falta"
+          ocultarEtiqueta
+          required
+          className="anotar-producto"
+          maxLength={120}
+          autoCapitalize="sentences"
+          enterKeyHint="done"
+          list={`${id}-s`}
+          placeholder="Ej.: Dolex Gripa x 12"
+          valor={producto}
+          onCambio={(v) => { setProducto(v); error.limpiar(); }}
+          error={error.de(`${id}-p`)}
+        />
+        <datalist id={`${id}-s`}>
+          {sugerencias.map((s) => <option key={s} value={s} />)}
+        </datalist>
+        <CampoTexto
+          id={`${id}-c`}
+          etiqueta="Cantidad (opcional)"
+          ocultarEtiqueta
+          maxLength={40}
+          enterKeyHint="done"
+          placeholder={movil ? "Cantidad" : "Cantidad (opcional)"}
+          valor={cantidad}
+          onCambio={setCantidad}
+        />
+        <BotonGuardar type="submit" icono={<Iconos.Mas />} mutacion={mutacion} haciendo="Anotando…" hecho="Anotado">Anotar</BotonGuardar>
       </div>
       <div className="anotar-pie">
         <Segmented opciones={MOTIVOS} valor={motivo} onCambio={setMotivo} etiqueta="Por qué falta" ancho={movil} />
         {motivo === "cliente" && (
-          <div className="anotar-nota">
-            <label htmlFor={`${id}-n`} className="sr-only">A quién avisarle cuando llegue (opcional)</label>
-            <input id={`${id}-n`} className="campo-texto" type="text" maxLength={200} autoComplete="off"
-              placeholder="¿A quién avisarle cuando llegue? (opcional)" value={nota} onChange={(e) => setNota(e.target.value)} />
-          </div>
+          <CampoTexto id={`${id}-n`} etiqueta="A quién avisarle cuando llegue (opcional)" ocultarEtiqueta className="anotar-nota" maxLength={200}
+            placeholder="¿A quién avisarle cuando llegue? (opcional)" valor={nota} onCambio={setNota} />
         )}
       </div>
-      {error && <span className="error-campo" role="alert">{error}</span>}
-    </Card>
+      {error.general && <MensajeError>{error.general}</MensajeError>}
+    </Formulario>
   );
 }
 
@@ -153,47 +154,36 @@ function Renglon({ f, hoy, accion, alEditar }) {
  * Editar un renglon
  * ------------------------------------------------------------------ */
 
-function FormularioFaltante({ f, alCerrar, guardar, mover, quitar, ocupado }) {
+function FormularioFaltante({ f, alCerrar, editar, mover, quitar, ocupado }) {
   const id = useId();
+  const pedirCierre = useCerrarHoja();
+  const error = useErrorDeCampo();
   const [producto, setProducto] = useState(f.producto);
   const [cantidad, setCantidad] = useState(f.cantidad || "");
   const [motivo, setMotivo] = useState(f.motivo);
   const [nota, setNota] = useState(f.nota || "");
-  const [error, setError] = useState("");
   const [confirmando, setConfirmando] = useState(false);
-  const alFallar = (e) => setError(mensajeDeGuardado(e));
+  const alFallar = (e) => error.marcar(null, mensajeDeGuardado(e));
 
   const enviar = () => {
-    if (producto.trim().length < 2) return setError("Escribe qué producto falta.");
-    guardar(
+    if (producto.trim().length < 2) return error.marcar(`${id}-p`, "Escribe qué producto falta.");
+    return editar.mutate(
       { id: f.id, producto: producto.trim(), cantidad: cantidad.trim() || null, motivo, nota: nota.trim() || null },
       { onSuccess: alCerrar, onError: alFallar }
     );
-    return undefined;
   };
 
   return (
-    <>
-      <div>
-        <label htmlFor={`${id}-p`} className="campo-etiqueta">Producto</label>
-        <input id={`${id}-p`} className="campo-texto" type="text" maxLength={120} autoComplete="off"
-          value={producto} onChange={(e) => { setProducto(e.target.value); setError(""); }} data-autofocus />
-      </div>
-      <div>
-        <label htmlFor={`${id}-c`} className="campo-etiqueta">Cantidad (opcional)</label>
-        <input id={`${id}-c`} className="campo-texto" type="text" maxLength={40} autoComplete="off"
-          placeholder="Ej.: 2 cajas" value={cantidad} onChange={(e) => setCantidad(e.target.value)} />
-      </div>
+    <Formulario alEnviar={enviar}>
+      <CampoTexto id={`${id}-p`} etiqueta="Producto" required maxLength={120}
+        valor={producto} onCambio={(v) => { setProducto(v); error.limpiar(); }} error={error.de(`${id}-p`)} data-autofocus />
+      <CampoTexto id={`${id}-c`} etiqueta="Cantidad (opcional)" maxLength={40} placeholder="Ej.: 2 cajas" valor={cantidad} onCambio={setCantidad} />
       <Segmented opciones={MOTIVOS} valor={motivo} onCambio={setMotivo} etiqueta="Por qué falta" ancho />
-      <div>
-        <label htmlFor={`${id}-n`} className="campo-etiqueta">Nota (opcional)</label>
-        <input id={`${id}-n`} className="campo-texto" type="text" maxLength={200} autoComplete="off"
-          placeholder="Ej.: avisarle a doña Marta" value={nota} onChange={(e) => setNota(e.target.value)} />
-      </div>
-      {error && <span className="error-campo" role="alert">{error}</span>}
+      <CampoTexto id={`${id}-n`} etiqueta="Nota (opcional)" maxLength={200} placeholder="Ej.: avisarle a doña Marta" valor={nota} onCambio={setNota} />
+      {error.general && <MensajeError>{error.general}</MensajeError>}
       <div className="hoja-botones">
-        <Button variante="secundario" onClick={alCerrar}>Cancelar</Button>
-        <Button variante="primario" onClick={enviar} ocupado={ocupado}>Guardar</Button>
+        <Button variante="secundario" onClick={pedirCierre}>Cancelar</Button>
+        <BotonGuardar type="submit" mutacion={editar} disabled={ocupado}>Guardar</BotonGuardar>
       </div>
       <div className="hoja-extras">
         {f.estado !== "pendiente" && (
@@ -213,7 +203,7 @@ function FormularioFaltante({ f, alCerrar, guardar, mover, quitar, ocupado }) {
           <Button variante="enlace" className="btn-enlace-peligro" onClick={() => setConfirmando(true)}>Quitar de la lista</Button>
         )}
       </div>
-    </>
+    </Formulario>
   );
 }
 
@@ -230,19 +220,22 @@ export default function Faltantes() {
   const datos = consulta.data;
 
   const [editando, setEditando] = useState(null);
-  const [descargando, setDescargando] = useState(false);
+  const [descargando, bajar] = useDescarga();
   const [verLlegados, setVerLlegados] = useState(false);
 
-  const anotar = useEscrituraFaltantes((cuerpo) => pedir("/api/faltantes", { metodo: "POST", cuerpo }));
+  const crear = (cuerpo) => pedir("/api/faltantes", { metodo: "POST", cuerpo });
+  const anotar = useEscrituraFaltantes(crear);
+  // Aparte de la de arriba: el chulo de "Anotar" no debe salir por tocar esta.
+  const volverAAnotar = useEscrituraFaltantes(crear);
   const editar = useEscrituraFaltantes(({ id, ...cuerpo }) => pedir(`/api/faltantes/${id}`, { metodo: "PUT", cuerpo }));
   const mover = useEscrituraFaltantes((cuerpo) => pedir("/api/faltantes/estado", { metodo: "POST", cuerpo }));
   const quitar = useEscrituraFaltantes((id) => pedir(`/api/faltantes/${id}`, { metodo: "DELETE" }));
   const ocupado = editar.isPending || mover.isPending || quitar.isPending;
 
-  const alFallar = (e) => mostrar({ titulo: mensajeDeGuardado(e) });
+  const alFallar = (e) => mostrar(avisoDeError(e));
 
-  const anotarProducto = (cuerpo, opciones = {}) =>
-    anotar.mutate(cuerpo, {
+  const anotarCon = (mutacion) => (cuerpo, opciones = {}) =>
+    mutacion.mutate(cuerpo, {
       ...opciones,
       onSuccess: (r) => {
         opciones.onSuccess?.(r);
@@ -259,17 +252,7 @@ export default function Faltantes() {
   const pasar = (ids, estado, titulo) =>
     mover.mutate({ ids, estado }, { onSuccess: () => titulo && mostrar({ titulo, duracion: 3000 }), onError: alFallar });
 
-  const pdf = async () => {
-    setDescargando(true);
-    try {
-      const nombre = await descargar("/api/faltantes/pdf", "faltantes.pdf", mostrar);
-      if (nombre) mostrar({ titulo: `Se descargó ${nombre}` });
-    } catch (e) {
-      mostrar({ titulo: mensajeDeError(e) });
-    } finally {
-      setDescargando(false);
-    }
-  };
+  const pdf = () => bajar("/api/faltantes/pdf", "faltantes.pdf");
 
   const pendientes = datos?.pendientes || [];
   const pedidos = datos?.pedidos || [];
@@ -279,7 +262,9 @@ export default function Faltantes() {
 
   const copiarLista = async () => {
     const ok = await copiar(textoLista);
-    mostrar({ titulo: ok ? "Lista copiada" : "No se pudo copiar la lista" });
+    mostrar(ok
+      ? { titulo: "Lista copiada", duracion: 3000 }
+      : { tipo: "error", titulo: "No pudimos copiar la lista.", texto: "Usa «WhatsApp» o descarga el PDF." });
   };
 
   const encabezado = !movil && (
@@ -304,8 +289,8 @@ export default function Faltantes() {
             accion={<Button variante="secundario" onClick={() => consulta.refetch()}>Intentar de nuevo</Button>} />
         ) : (
           <>
-            <CargandoCard alto={150} etiqueta="Cargando los faltantes" />
-            <CargandoCard alto={260} />
+            <CargandoCard forma="campos" filas={movil ? 3 : 2} etiqueta="Cargando los faltantes" className="cargando-anotar" />
+            <CargandoCard forma="lista" filas={6} />
           </>
         )}
       </>
@@ -385,8 +370,8 @@ export default function Faltantes() {
         {llegadosVisibles.map((f) => (
           <Renglon key={f.id} f={f} hoy={hoy} alEditar={setEditando}
             accion={
-              <Button variante="enlace" className="faltante-boton" disabled={anotar.isPending}
-                onClick={() => anotarProducto({ producto: f.producto, cantidad: f.cantidad, motivo: "agotado" }, { onError: alFallar })}>
+              <Button variante="enlace" className="faltante-boton" disabled={volverAAnotar.isPending}
+                onClick={() => anotarCon(volverAAnotar)({ producto: f.producto, cantidad: f.cantidad, motivo: "agotado" }, { onError: alFallar })}>
                 Volver a anotar
               </Button>
             } />
@@ -403,7 +388,7 @@ export default function Faltantes() {
   return (
     <>
       {encabezado}
-      <Anotar sugerencias={sugerencias} alAnotar={anotarProducto} guardando={anotar.isPending} movil={movil} />
+      <Anotar sugerencias={sugerencias} alAnotar={anotarCon(anotar)} mutacion={anotar} movil={movil} />
 
       {movil ? (
         <>
@@ -428,7 +413,7 @@ export default function Faltantes() {
           <FormularioFaltante
             f={editando}
             alCerrar={() => setEditando(null)}
-            guardar={editar.mutate}
+            editar={editar}
             mover={mover.mutate}
             quitar={quitar.mutate}
             ocupado={ocupado}

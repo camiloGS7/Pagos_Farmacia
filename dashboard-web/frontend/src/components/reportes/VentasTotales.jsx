@@ -11,13 +11,13 @@ import { createPortal } from "react-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { useApp } from "../../App.jsx";
-import { descargar, mensajeDeError, pedir, query } from "../../lib/api.js";
+import { useDescarga } from "../../hooks/useDescarga.js";
+import { mensajeDeError, pedir, query } from "../../lib/api.js";
 import { sumarDias } from "../../lib/fechas.js";
 import { diaCorto, diaMes, pesos, plural, porcentaje } from "../../lib/format.js";
 import { BarraApilada, ListaReparto } from "../Reparto.jsx";
 import { Aviso, BotonIcono, Button, Card, CabeceraCard, CargandoCard, Chip, HeroCard, Pill, Punto, Segmented } from "../ui/index.jsx";
 import { Iconos } from "../ui/Iconos.jsx";
-import { useToast } from "../ui/Toast.jsx";
 import { ESTADOS_DIA } from "./CierreDia.jsx";
 
 const RANGOS = [
@@ -44,14 +44,12 @@ function ventana(rango, fechas, hoy, minimo) {
 export default function VentasTotales() {
   const { tamano, ahora, slotSuperior } = useApp();
   const movil = tamano === "movil";
-  const { mostrar } = useToast();
   const hoy = ahora.fecha;
   const minimo = sumarDias(hoy, -(MAX_DIAS - 1));
 
   const [rango, setRango] = useState("7d");
   const [fechas, setFechas] = useState(() => ({ desde: sumarDias(hoy, -13), hasta: hoy }));
-  const [mensaje, setMensaje] = useState("");
-  const [descargando, setDescargando] = useState(false);
+  const [descargando, bajar] = useDescarga();
   const { desde, hasta } = useMemo(() => ventana(rango, fechas, hoy, minimo), [rango, fechas, hoy, minimo]);
 
   const consulta = useQuery({
@@ -61,27 +59,7 @@ export default function VentasTotales() {
   });
   const d = consulta.data;
 
-  const pdf = async () => {
-    setDescargando(true);
-    setMensaje("");
-    try {
-      const nombre = await descargar(`/api/reportes/pdf${query({ desde, hasta, tipo: "ventas" })}`, "ventas.pdf", mostrar);
-      if (!nombre) return;
-      if (movil) mostrar({ titulo: `Se descargó ${nombre}` });
-      else setMensaje(`Se descargó ${nombre}`);
-    } catch (e) {
-      const texto = mensajeDeError(e);
-      if (movil) mostrar({ titulo: texto });
-      else setMensaje(texto);
-    } finally {
-      setDescargando(false);
-    }
-  };
-
-  const cambiarRango = (r) => {
-    setRango(r);
-    setMensaje("");
-  };
+  const pdf = () => bajar(`/api/reportes/pdf${query({ desde, hasta, tipo: "ventas" })}`, "ventas.pdf");
 
   const selectorFechas = rango === "personalizado" && (
     <div className="fechas">
@@ -109,7 +87,7 @@ export default function VentasTotales() {
     <>
       <div className="chips desliza" role="group" aria-label="Periodo">
         {RANGOS.map((r) => (
-          <Chip key={r.valor} activo={rango === r.valor} onClick={() => cambiarRango(r.valor)}>{r.etiqueta}</Chip>
+          <Chip key={r.valor} activo={rango === r.valor} onClick={() => setRango(r.valor)}>{r.etiqueta}</Chip>
         ))}
       </div>
       {selectorFechas}
@@ -117,15 +95,10 @@ export default function VentasTotales() {
   ) : (
     <div className="ventas-controles">
       <div className="ventas-controles-izq">
-        <Segmented opciones={RANGOS} valor={rango} onCambio={cambiarRango} etiqueta="Periodo" />
+        <Segmented opciones={RANGOS} valor={rango} onCambio={setRango} etiqueta="Periodo" />
         {selectorFechas}
       </div>
-      <div className="ventas-controles-der">
-        {mensaje && <span className="ventas-pdf-nota" role="status">{mensaje}</span>}
-        <Button variante="secundario" icono={<Iconos.Descargar />} onClick={pdf} ocupado={descargando} disabled={!d}>
-          {descargando ? "Descargando…" : "Descargar PDF"}
-        </Button>
-      </div>
+      <Button variante="secundario" icono={<Iconos.Descargar />} onClick={pdf} ocupado={descargando} disabled={!d}>Descargar PDF</Button>
     </div>
   );
 
@@ -138,7 +111,14 @@ export default function VentasTotales() {
           <Aviso tono="error" role="alert" titulo={mensajeDeError(consulta.error)}
             accion={<Button variante="secundario" onClick={() => consulta.refetch()}>Intentar de nuevo</Button>} />
         ) : (
-          <div className="fila"><CargandoCard hero alto={140} etiqueta="Cargando las ventas" /><CargandoCard alto={140} /><CargandoCard alto={140} /></div>
+          <>
+            <div className="fila">
+              <CargandoCard hero etiqueta="Cargando las ventas" style={{ "--crece": 1.4, "--base": "260px" }} />
+              <CargandoCard forma="dato" style={{ "--base": "200px" }} />
+              <CargandoCard forma="dato" style={{ "--base": "200px" }} />
+            </div>
+            <CargandoCard forma="lista" filas={7} />
+          </>
         )}
       </>
     );
@@ -196,7 +176,7 @@ export default function VentasTotales() {
               return (
                 <li key={f.fecha} className="por-dia-item">
                   <div className="por-dia-item-arriba">
-                    <a className="por-dia-item-dia" href={`#/reportes/cierre/${f.fecha}`} style={{ color: "inherit", textDecoration: "none" }}>
+                    <a className="por-dia-item-dia" href={`#/reportes/cierre/${f.fecha}`}>
                       {diaCorto(f.fecha)}
                     </a>
                     <Pill tono={e.tono} className="pill-chica">{e.texto}</Pill>
@@ -273,7 +253,7 @@ export default function VentasTotales() {
                 return (
                   <tr key={f.fecha}>
                     <td style={{ fontWeight: 600, whiteSpace: "nowrap" }}>
-                      <a href={`#/reportes/cierre/${f.fecha}`} style={{ color: "inherit", textDecoration: "none" }}>{diaCorto(f.fecha)}</a>
+                      <a className="tabla-enlace" href={`#/reportes/cierre/${f.fecha}`}>{diaCorto(f.fecha)}</a>
                     </td>
                     <td className="der num">{pesos(f.breb)}</td>
                     <td className="der num">{f.tarjeta === null ? raya : pesos(f.tarjeta)}</td>

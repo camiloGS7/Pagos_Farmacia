@@ -415,7 +415,7 @@ export default function Resumen() {
           />
         ) : (
           <>
-            <div className="fila"><CargandoCard hero alto={220} etiqueta="Cargando el total de hoy" /><CargandoCard alto={220} /></div>
+            <div className="fila"><CargandoCard hero alto={300} etiqueta="Cargando el total de hoy" /><CargandoCard forma="lista" filas={3} /></div>
             <CargandoCard hero alto={360} etiqueta="Cargando la gráfica" />
           </>
         )}

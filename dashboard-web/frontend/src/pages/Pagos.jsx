@@ -12,8 +12,8 @@ import { HojaPago, PanelPago } from "../components/DetallePago.jsx";
 import { BotonTema } from "../components/Navegacion.jsx";
 import { Aviso, Button, Card, CampoBusqueda, Chip, Punto, Segmented, Skeleton } from "../components/ui/index.jsx";
 import { Iconos } from "../components/ui/Iconos.jsx";
-import { useToast } from "../components/ui/Toast.jsx";
-import { descargar, mensajeDeError, pedir, query } from "../lib/api.js";
+import { useDescarga } from "../hooks/useDescarga.js";
+import { mensajeDeError, pedir, query } from "../lib/api.js";
 import { agruparBancos, banco } from "../lib/bancos.js";
 import { sumarDias } from "../lib/fechas.js";
 import { diaMes, hora24, pesos, plural } from "../lib/format.js";
@@ -38,7 +38,6 @@ function useRetrasado(valor, ms = 250) {
 export default function Pagos() {
   const { tamano, tema, ahora, ruta, recienLlegados } = useApp();
   const movil = tamano === "movil";
-  const { mostrar } = useToast();
   const hoy = ahora.fecha;
 
   const [texto, setTexto] = useState(() => ruta.params.get("q") || "");
@@ -48,7 +47,7 @@ export default function Pagos() {
   const [fechas, setFechas] = useState(() => ({ desde: sumarDias(hoy, -6), hasta: hoy }));
   const [bancoElegido, setBancoElegido] = useState(null);
   const [abiertoId, setAbiertoId] = useState(() => Number(ruta.params.get("abrir")) || null);
-  const [error, setError] = useState(null);
+  const [descargando, bajar] = useDescarga();
   const q = useRetrasado(texto.trim());
 
   // Los nombres crudos del banco elegido ("Nubank" y "Nu" van juntos).
@@ -96,16 +95,6 @@ export default function Pagos() {
   const cambiarPeriodo = (p) => {
     setPeriodo(p);
     setAbiertoId(null);
-  };
-
-  const descargarCsv = async () => {
-    setError(null);
-    try {
-      const nombre = await descargar(`/api/pagos.csv${query(filtros)}`, "pagos.csv", mostrar);
-      if (nombre) mostrar({ titulo: `Se descargó ${nombre}` });
-    } catch (e) {
-      setError(mensajeDeError(e));
-    }
   };
 
   const cuando = (p) => (multiDia ? `${diaMes(p.fechaHora)} · ${hora24(p.fechaHora)}` : hora24(p.fechaHora));
@@ -220,13 +209,12 @@ export default function Pagos() {
       <header className="encabezado-pagina">
         <h1>Pagos</h1>
         <div className="encabezado-acciones">
-          <Button variante="secundario" icono={<Iconos.Descargar />} onClick={descargarCsv} disabled={!pagos.length}>
+          <Button variante="secundario" icono={<Iconos.Descargar />} onClick={() => bajar(`/api/pagos.csv${query(filtros)}`, "pagos.csv")} ocupado={descargando} disabled={!pagos.length}>
             Descargar CSV
           </Button>
           <BotonTema tema={tema.efectivo} alternar={tema.alternar} />
         </div>
       </header>
-      {error && <Aviso tono="error" role="alert" titulo={error} />}
       {errorCarga}
 
       <Card className="pagos-card">
@@ -239,7 +227,7 @@ export default function Pagos() {
           <div className="pagos-filtros-fila">
             <div className="chips chips-envolver" role="group" aria-label="Banco">
               {chipsBanco}
-              {hayFiltros && <Button variante="enlace" onClick={quitarFiltros} style={{ minHeight: 36 }}>Quitar filtros</Button>}
+              {hayFiltros && <Button variante="enlace" onClick={quitarFiltros}>Quitar filtros</Button>}
             </div>
             <span className="pagos-conteo" aria-live="polite">
               {conteo && <><strong className="num">{plural(conteo.pagos, "pago", "pagos")}</strong> · <strong className="num">{pesos(conteo.total)}</strong></>}

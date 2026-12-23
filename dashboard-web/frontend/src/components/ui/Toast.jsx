@@ -1,17 +1,21 @@
 /**
- * Avisos flotantes: "Nuevo pago · $ 12.000" y "Se descargó cierre_2026-10-21.pdf".
+ * Avisos flotantes. Hay cuatro, y cada uno se reconoce sin leerlo:
  *
- * Abajo a la derecha en escritorio y encima de la barra de navegacion en el
- * celular. role="status" hace que el lector de pantalla los lea sin quitarle
- * el foco a lo que Gloria esta haciendo. Se cierran solos, con la X o
- * deslizandolos hacia un lado.
+ *   pago    entro plata                        +  verde
+ *   listo   algo quedo hecho                   ✓
+ *   aviso   algo que conviene hacer            reloj, ambar
+ *   error   algo no se pudo                    triangulo, rojo; no se va solo
+ *
+ * Los tres primeros los lee el lector de pantalla cuando pueda (role=status);
+ * el error interrumpe (role=alert). Se cierran solos, con la X o deslizandolos
+ * hacia un lado, y esperan mientras el mouse o el dedo este encima.
  */
 
-import { createContext, useCallback, useContext, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 
 import { Iconos } from "./Iconos.jsx";
 
-const Contexto = createContext({ mostrar: () => {} });
+const Contexto = createContext({ mostrar: () => {}, quitar: () => {} });
 
 export function useToast() {
   return useContext(Contexto);
@@ -22,10 +26,26 @@ const SALIDA_MS = 200;
 /** Cuanto hay que arrastrarlo para que se cierre al soltar. */
 const DESLIZAR_PX = 72;
 
+/** Cuanto se queda cada uno. 0 = hasta que la persona lo cierre. */
+const DURACION = { pago: 7000, listo: 5000, aviso: 12000, error: 0 };
+const ICONO = {
+  pago: <Iconos.Mas />,
+  listo: <Iconos.Check tam={18} className="check-dibujo" />,
+  aviso: <Iconos.Reloj tam={20} />,
+  error: <Iconos.Alerta tam={20} />,
+};
+
 function Toast({ aviso, cerrar }) {
   const inicio = useRef(null);
   const [corrido, setCorrido] = useState(0);
   const [arrastrando, setArrastrando] = useState(false);
+  const [detenido, setDetenido] = useState(false);
+
+  useEffect(() => {
+    if (!aviso.duracion || detenido || aviso.saliendo) return undefined;
+    const reloj = setTimeout(() => cerrar(aviso.id), aviso.duracion);
+    return () => clearTimeout(reloj);
+  }, [aviso, detenido, cerrar]);
 
   const alBajar = (e) => {
     if (e.target.closest("button") || (e.pointerType === "mouse" && e.button !== 0)) return;
@@ -48,17 +68,19 @@ function Toast({ aviso, cerrar }) {
   return (
     <div
       className={`toast toast-${aviso.tipo}${aviso.saliendo ? " saliendo" : ""}${arrastrando ? " arrastrando" : ""}`}
-      role="status"
+      role={aviso.tipo === "error" ? "alert" : "status"}
       // --corrido lo usa tambien la salida: el aviso sigue hacia donde iba.
       style={{ "--corrido": `${corrido}px`, "--hacia": `${Math.sign(corrido) * 120}%`, opacity: 1 - Math.min(0.6, Math.abs(corrido) / 300) }}
       onPointerDown={alBajar}
       onPointerMove={alMover}
       onPointerUp={alSoltar}
       onPointerCancel={alSoltar}
+      onPointerEnter={() => setDetenido(true)}
+      onPointerLeave={() => setDetenido(false)}
+      onFocus={() => setDetenido(true)}
+      onBlur={() => setDetenido(false)}
     >
-      <span className="toast-icono" aria-hidden="true">
-        {aviso.tipo === "pago" ? <Iconos.Mas /> : <Iconos.Check className="check-dibujo" />}
-      </span>
+      <span className="toast-icono" aria-hidden="true">{ICONO[aviso.tipo]}</span>
       <span className="toast-textos">
         <span className="toast-titulo">{aviso.titulo}</span>
         {aviso.texto && <span className="toast-texto">{aviso.texto}</span>}
@@ -84,23 +106,23 @@ export function ToastProvider({ children }) {
     setTimeout(() => setAvisos((lista) => lista.filter((a) => a.id !== id)), SALIDA_MS);
   }, []);
 
-  const mostrar = useCallback(
-    ({ titulo, texto, tipo = "listo", duracion = 7000, accion }) => {
-      const id = siguiente.current++;
-      // Como mucho dos a la vez: una rafaga de pagos no debe tapar la pantalla.
-      // Los que no caducan (duracion 0) solo se van cuando ella los cierra.
-      const fijo = !duracion;
-      setAvisos((lista) => [
-        ...lista.filter((a) => a.fijo),
-        ...lista.filter((a) => !a.fijo).slice(-1),
-        { id, titulo, texto, tipo, accion, fijo },
-      ]);
-      if (duracion) setTimeout(() => cerrar(id), duracion);
-    },
-    [cerrar]
-  );
+  /**
+   * `clave`: un aviso nuevo reemplaza al anterior con la misma clave. Los
+   * errores comparten una, asi que solo se ve el ultimo.
+   */
+  const mostrar = useCallback(({ titulo, texto, tipo = "listo", duracion = DURACION[tipo], accion, clave = tipo === "error" ? "error" : undefined }) => {
+    const nuevo = { id: siguiente.current++, titulo, texto, tipo, accion, duracion, clave };
+    setAvisos((lista) => {
+      const quedan = clave ? lista.filter((a) => a.clave !== clave) : lista;
+      // De los que se van solos, como mucho dos a la vez: una rafaga no debe
+      // tapar la pantalla. Los fijos esperan a que la persona los cierre.
+      return [...quedan.filter((a) => !a.duracion), ...quedan.filter((a) => a.duracion).slice(-1), nuevo];
+    });
+  }, []);
 
-  const valor = useMemo(() => ({ mostrar }), [mostrar]);
+  const quitar = useCallback((clave) => setAvisos((lista) => lista.filter((a) => a.clave !== clave)), []);
+
+  const valor = useMemo(() => ({ mostrar, quitar }), [mostrar, quitar]);
 
   return (
     <Contexto.Provider value={valor}>

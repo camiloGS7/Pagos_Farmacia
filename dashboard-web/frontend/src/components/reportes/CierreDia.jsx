@@ -21,14 +21,14 @@ import { createPortal } from "react-dom";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { useApp } from "../../App.jsx";
-import { descargar, mensajeDeError, pedir, query } from "../../lib/api.js";
+import { useDescarga } from "../../hooks/useDescarga.js";
+import { mensajeDeError, pedir, query } from "../../lib/api.js";
 import { calcularCierre } from "../../lib/cierre.js";
 import { sumarDias } from "../../lib/fechas.js";
 import { diaCorto, diaMedio, fechaLarga, hora12, pesos, plural } from "../../lib/format.js";
 import { navegar } from "../../lib/ruta.js";
 import { Aviso, BotonIcono, Button, Card, CabeceraCard, CargandoCard, MoneyInput, Pill, Punto } from "../ui/index.jsx";
 import { Iconos } from "../ui/Iconos.jsx";
-import { useToast } from "../ui/Toast.jsx";
 import { AccionesCuadre, BarraAccionCierre, Cuadre } from "./CuadreCard.jsx";
 import { EgresoEnHoja, EgresoEnLinea } from "./EgresoForm.jsx";
 
@@ -390,7 +390,7 @@ function Anteriores({ hoy, movil, irAVentas }) {
                 return (
                   <tr key={d.fecha} className="tabla-fila-accion" onClick={() => ir(d.fecha)}>
                     <td style={{ fontWeight: 600 }}>
-                      <a href={`#/reportes/cierre/${d.fecha}`} style={{ color: "inherit", textDecoration: "none" }} onClick={(e) => e.stopPropagation()}>
+                      <a className="tabla-enlace" href={`#/reportes/cierre/${d.fecha}`} onClick={(e) => e.stopPropagation()}>
                         {diaCorto(d.fecha)}
                       </a>
                     </td>
@@ -418,7 +418,6 @@ export default function CierreDia({ fecha, irAVentas }) {
   const movil = tamano === "movil";
   const hoy = ahora.fecha;
   const cliente = useQueryClient();
-  const { mostrar } = useToast();
 
   const consulta = useQuery({
     queryKey: ["cierre", fecha],
@@ -429,8 +428,7 @@ export default function CierreDia({ fecha, irAVentas }) {
   const [estado, dispatch] = useReducer(reductor, null);
   const [error, setError] = useState(null);
   const [conflicto, setConflicto] = useState(false);
-  const [mensaje, setMensaje] = useState("");
-  const [descargando, setDescargando] = useState(false);
+  const [descargando, bajar] = useDescarga();
 
   // Los datos del servidor entran al formulario al abrir el dia, y despues
   // solo si no hay nada escrito a medias: si llega un pago mientras Gloria
@@ -445,7 +443,6 @@ export default function CierreDia({ fecha, irAVentas }) {
     setCargadoPara(clave);
     setError(null);
     setConflicto(false);
-    setMensaje("");
   }, [datos, estado, cargadoPara]);
 
   const original = useMemo(() => (datos ? cuerpo(desdeServidor(datos)) : null), [datos]);
@@ -479,7 +476,6 @@ export default function CierreDia({ fecha, irAVentas }) {
       dispatch({ tipo: "cargar", datos: respuesta });
       setCargadoPara(`${respuesta.fecha}|${respuesta.version}`);
       setError(null);
-      setMensaje("");
       cliente.invalidateQueries({ queryKey: ["ventas"] });
       cliente.invalidateQueries({ queryKey: ["cierres"] });
       cliente.invalidateQueries({ queryKey: ["resumen"] });
@@ -504,8 +500,8 @@ export default function CierreDia({ fecha, irAVentas }) {
     }
     return (
       <div className="fila">
-        <CargandoCard alto={360} etiqueta="Cargando el cierre" />
-        <CargandoCard hero alto={360} />
+        <CargandoCard forma="campos" filas={4} etiqueta="Cargando el cierre" style={{ "--crece": 3, "--base": "520px" }} />
+        <CargandoCard forma="lista" filas={4} hero style={{ "--crece": 2, "--base": "320px" }} />
       </div>
     );
   }
@@ -522,19 +518,7 @@ export default function CierreDia({ fecha, irAVentas }) {
     enviar();
   };
 
-  const pdf = async () => {
-    setDescargando(true);
-    try {
-      const nombre = await descargar(`/api/reportes/pdf${query({ desde: fecha, hasta: fecha })}`, `cierre_${fecha}.pdf`, mostrar);
-      if (!nombre) return;
-      if (movil) mostrar({ titulo: `Se descargó ${nombre}` });
-      else setMensaje(`Se descargó ${nombre}`);
-    } catch (e) {
-      setMensaje(mensajeDeError(e));
-    } finally {
-      setDescargando(false);
-    }
-  };
+  const pdf = () => bajar(`/api/reportes/pdf${query({ desde: fecha, hasta: fecha })}`, `cierre_${fecha}.pdf`);
 
   const recargar = async () => {
     const { data } = await consulta.refetch();
@@ -556,7 +540,6 @@ export default function CierreDia({ fecha, irAVentas }) {
     guardando: mutacion.isPending,
     descargando,
     error,
-    mensaje,
     textoGuardado,
     guardar,
     guardarConfirmado: () => enviar(),
@@ -591,7 +574,7 @@ export default function CierreDia({ fecha, irAVentas }) {
         <h2>{movil ? diaMedio(fecha) : fechaLarga(fecha)}</h2>
         <Pill tono={pill.tono}>{pill.texto}</Pill>
         {movil && estado.modo === "editando" && (
-          <Button variante="enlace" onClick={c.cancelarEdicion} style={{ minHeight: 40, marginLeft: "auto" }}>Cancelar edición</Button>
+          <Button variante="enlace" onClick={c.cancelarEdicion}>Cancelar edición</Button>
         )}
         {fecha !== hoy && estado.modo !== "editando" && (
           <a className="btn btn-enlace" href="#/reportes/cierre">

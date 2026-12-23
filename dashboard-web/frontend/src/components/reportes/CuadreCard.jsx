@@ -6,7 +6,7 @@
  */
 
 import { pesos } from "../../lib/format.js";
-import { Button, HeroCard, Punto } from "../ui/index.jsx";
+import { Button, HeroCard, MensajeError, Punto } from "../ui/index.jsx";
 import { Iconos } from "../ui/Iconos.jsx";
 
 export function Cuadre({ calc, breb, tarjeta, contado, children, className }) {
@@ -56,7 +56,6 @@ export function AccionesCuadre({ c }) {
             Descargar PDF
           </Button>
         </div>
-        {c.mensaje && <span className="cuadre-nota" role="status">{c.mensaje}</span>}
       </div>
     );
   }
@@ -105,7 +104,7 @@ export function BarraAccionCierre({ c, neto }) {
   }
   return (
     <div className="barra-accion">
-      {c.error && <span className="error-campo" role="alert">{c.error}</span>}
+      {c.error && <MensajeError>{c.error}</MensajeError>}
       <div className="barra-accion-fila">
         <div className="barra-accion-neto">
           <span>Neto del día</span>
