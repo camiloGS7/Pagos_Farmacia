@@ -136,7 +136,7 @@ export function HojaPago({ pago, alCerrar }) {
         <>
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-              <span id="hoja-pago-t" className="kpi-etiqueta" style={{ fontSize: 13 }}>{esDatafono(pago) ? "Venta con datáfono" : "Pago recibido"}</span>
+              <span id="hoja-pago-t" className="kpi-etiqueta">{esDatafono(pago) ? "Venta con datáfono" : "Pago recibido"}</span>
               <span className="detalle-monto num">{pesos(pago.monto)}</span>
             </div>
             <BotonIcono etiqueta="Cerrar" onClick={alCerrar} style={{ border: 0, background: "var(--raised)", borderRadius: 12 }}>

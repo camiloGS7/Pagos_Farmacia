@@ -9,8 +9,9 @@
  *
  * Reglas del diseño: sin cuadricula, sin eje Y, sin linea de promedio (el
  * promedio va como texto) y sin etiqueta "Mejor". La barra de hoy va opaca y
- * el resto al 34 %. Con mas de 10 barras no se escriben valores encima, y con
- * muchas columnas la grafica toma un ancho minimo y se desplaza de lado.
+ * el resto al 55 %; mas tenues no llegarian al contraste de 3 a 1. Con mas de
+ * 10 barras no se escriben valores encima, y con muchas columnas la grafica
+ * toma un ancho minimo y se desplaza de lado.
  */
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -113,7 +114,7 @@ function Barras({ datos, lugar, activo, setActivo, altoMax }) {
           {puntos.map((p, i) => {
             const alto = Math.max(3, Math.round((p.total / maximo) * m.altoBarra));
             const elegido = activo === i;
-            const opacidad = p.actual ? 1 : elegido ? 0.72 : 0.34;
+            const opacidad = p.actual ? 1 : elegido ? 0.8 : 0.55;
             const etiqueta = etiquetaPunto(p, unidad);
             let posicion = { left: "50%", transform: "translateX(-50%)" };
             if (i < 2) posicion = { left: 0 };

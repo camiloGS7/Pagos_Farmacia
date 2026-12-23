@@ -364,7 +364,7 @@ function Anteriores({ hoy, movil, irAVentas }) {
                     <span className="fila-tactil-sub num">Ventas {pesos(d.ventas)} · Egresos {d.egresos ? pesos(d.egresos) : "—"}</span>
                   </span>
                   <span className="anteriores-fila-der">
-                    <span className="fila-tactil-monto num" style={{ fontSize: 15 }}>{pesos(d.neto)}</span>
+                    <span className="fila-tactil-monto num">{pesos(d.neto)}</span>
                     <Pill tono={estado.tono} className="pill-chica">{estado.texto}</Pill>
                   </span>
                 </a>

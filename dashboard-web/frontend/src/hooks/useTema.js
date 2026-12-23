@@ -33,7 +33,7 @@ function aplicar(preferencia) {
   raiz.classList.toggle("t-claro", !oscuro);
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute("content", oscuro ? "#13171F" : "#F5F6F8");
+    ?.setAttribute("content", oscuro ? "#0F131A" : "#F3F5F7");
   return oscuro ? "oscuro" : "claro";
 }
 

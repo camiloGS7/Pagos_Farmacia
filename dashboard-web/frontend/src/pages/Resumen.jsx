@@ -96,7 +96,7 @@ function Recaudado({ datos, hoy }) {
           aria-valuemin={0}
           aria-valuemax={100}
         >
-          <span style={{ width: `${fraccion * 100}%` }} />
+          <span style={{ "--avance": fraccion * 100 }} />
         </div>
         <span className="meta-nota">
           {meta <= 0
