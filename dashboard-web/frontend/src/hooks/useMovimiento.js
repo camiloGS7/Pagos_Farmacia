@@ -38,6 +38,19 @@ export function useConteo(valor, duracion = 800) {
 }
 
 /**
+ * Donde esta `nodo` dentro de `caja`. Se suma padre por padre: mientras se toca,
+ * un boton encogido (transform) pasa a ser la referencia de lo que lleva adentro.
+ */
+function lugarEn(caja, nodo) {
+  let [x, y] = [0, 0];
+  for (let n = nodo; n && n !== caja; n = n.offsetParent) {
+    x += n.offsetLeft;
+    y += n.offsetTop;
+  }
+  return `translate(${x}px, ${y}px)`;
+}
+
+/**
  * El fondo que se desliza hasta la opcion activa (pestañas y menus). Mide el
  * elemento `selector` dentro de `ref` y devuelve el estilo del indicador, o
  * null si no hay opcion activa. Vuelve a medir si algo cambia de tamaño.
@@ -51,7 +64,7 @@ export function useIndicador(ref, selector, activo) {
     const medir = () => {
       const n = caja.querySelector(selector);
       if (!n || !n.offsetWidth) { setEstilo(null); return; }
-      const nuevo = { width: n.offsetWidth, height: n.offsetHeight, transform: `translate(${n.offsetLeft}px, ${n.offsetTop}px)` };
+      const nuevo = { width: n.offsetWidth, height: n.offsetHeight, transform: lugarEn(caja, n) };
       setEstilo((e) => (e && e.width === nuevo.width && e.height === nuevo.height && e.transform === nuevo.transform ? e : nuevo));
     };
     medir();

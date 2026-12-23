@@ -45,11 +45,13 @@ function useSalida(abierto, contenido) {
 }
 
 /**
- * El foco vuelve a quien abrio la capa. Si se abrio con el dedo o el mouse,
- * vuelve sin anillo: ese es para quien se mueve con el teclado.
+ * El foco vuelve a quien abrio la capa, salvo que ya lo hayan puesto en otra
+ * parte a proposito (el campo que hay que corregir). Si se abrio con el dedo o
+ * el mouse vuelve sin anillo: ese es para quien se mueve con el teclado.
  */
-function devolverFoco(nodo, conAnillo) {
-  if (!nodo?.isConnected) return;
+function devolverFoco(capa, nodo, conAnillo) {
+  const actual = document.activeElement;
+  if (!nodo?.isConnected || (actual !== document.body && !capa.contains(actual))) return;
   if (!conAnillo) {
     nodo.setAttribute("data-sin-anillo", "");
     nodo.addEventListener("blur", () => nodo.removeAttribute("data-sin-anillo"), { once: true });
@@ -99,7 +101,7 @@ function useCapa(ref, alCerrar, activa) {
     return () => {
       nodo.removeEventListener("keydown", alTeclear);
       document.body.style.overflow = desborde;
-      devolverFoco(previo, conAnillo);
+      devolverFoco(nodo, previo, conAnillo);
     };
   }, [ref, activa]);
 }
@@ -113,7 +115,7 @@ const CerrarHoja = createContext(() => {});
 /** Para el boton "Cancelar" de un formulario: cierra, o pregunta si hay algo escrito. */
 export const useCerrarHoja = () => useContext(CerrarHoja);
 
-function Hoja({ saliendo, alCerrar, preguntar, titulo, idTitulo, className, children }) {
+function Hoja({ saliendo, alCerrar, preguntar, escrito, titulo, idTitulo, className, children }) {
   const ref = useRef(null);
   const generado = useId();
   const tituloId = idTitulo || generado;
@@ -121,7 +123,7 @@ function Hoja({ saliendo, alCerrar, preguntar, titulo, idTitulo, className, chil
   const ultimoCampo = useRef(null);
   const [descartando, setDescartando] = useState(false);
 
-  const cerrar = () => (preguntar && escribio.current ? setDescartando(true) : alCerrar());
+  const cerrar = () => (preguntar && (escrito ?? escribio.current) ? setDescartando(true) : alCerrar());
   useCapa(ref, cerrar, !saliendo);
 
   return (
@@ -146,8 +148,8 @@ function Hoja({ saliendo, alCerrar, preguntar, titulo, idTitulo, className, chil
         seguro="Seguir escribiendo"
         alSeguro={() => {
           setDescartando(false);
-          // Despues de que la pregunta suelte el foco, de vuelta a la misma casilla.
-          setTimeout(() => ultimoCampo.current?.focus(), 0);
+          // Aqui mismo y no despues: el iPhone solo abre el teclado durante el toque.
+          ultimoCampo.current?.focus();
         }}
         arriesgado="Descartar"
         alArriesgar={alCerrar}
@@ -159,16 +161,17 @@ function Hoja({ saliendo, alCerrar, preguntar, titulo, idTitulo, className, chil
 
 /**
  * Los formularios van dentro: al cerrarse se desmontan y la proxima vez
- * arrancan limpios. `preguntar={false}` es para lo que no importa perder.
+ * arrancan limpios. `preguntar={false}` es para lo que no importa perder;
+ * `escrito`, para cuando quien la usa sabe mejor si hay algo escrito.
  */
-export function BottomSheet({ abierto, alCerrar, titulo, idTitulo, children, className, preguntar = true }) {
+export function BottomSheet({ abierto, alCerrar, titulo, idTitulo, children, className, preguntar = true, escrito }) {
   const capa = useSalida(abierto, { titulo, children });
   if (!capa.visible) return null;
   return createPortal(
     <Hoja
       key={capa.vez}
       saliendo={capa.saliendo}
-      {...{ alCerrar, preguntar, idTitulo, className }}
+      {...{ alCerrar, preguntar, escrito, idTitulo, className }}
       titulo={capa.contenido.titulo}
     >
       {capa.contenido.children}
@@ -181,26 +184,31 @@ export function BottomSheet({ abierto, alCerrar, titulo, idTitulo, children, cla
  * Pregunta
  * ------------------------------------------------------------------ */
 
-/** Mientras aparece no recibe toques: el segundo de un doble toque no puede contestar. */
+/**
+ * El segundo toque de un doble toque no puede contestar: mientras aparece no
+ * oye nada, y el boton arriesgado espera a que haya habido tiempo de leer.
+ */
 const SORDA_MS = 350;
+const LEER_MS = 500;
 
-function VentanaPregunta({ saliendo, titulo, children, seguro, alSeguro, arriesgado, alArriesgar, peligro, ocupado }) {
+function VentanaPregunta({ saliendo, titulo, children, seguro, alSeguro, arriesgado, alArriesgar, alCerrar = alSeguro, peligro }) {
   const ref = useRef(null);
   const id = useId();
   const abierta = useRef(performance.now());
-  useCapa(ref, alSeguro, !saliendo);
+  const lleva = () => performance.now() - abierta.current;
+  useCapa(ref, alCerrar, !saliendo);
   return (
     <div
       className={unir("capa", "capa-hoja", saliendo && "saliendo")}
       inert={saliendo ? "" : undefined}
-      onClickCapture={(e) => { if (performance.now() - abierta.current < SORDA_MS) e.stopPropagation(); }}
+      onClickCapture={(e) => { if (lleva() < SORDA_MS) e.stopPropagation(); }}
     >
-      <div className="scrim" onClick={alSeguro} aria-hidden="true" />
+      <div className="scrim" aria-hidden="true" />
       <div ref={ref} className="hoja hoja-pregunta" role="alertdialog" aria-modal="true" aria-labelledby={`${id}-t`} aria-describedby={children ? `${id}-d` : undefined}>
         <h2 id={`${id}-t`} className="hoja-titulo">{titulo}</h2>
         {children && <div id={`${id}-d`} className="hoja-texto">{children}</div>}
         <div className="pregunta-botones">
-          <Button variante={peligro ? "peligro-suave" : "secundario"} onClick={alArriesgar} ocupado={ocupado}>{arriesgado}</Button>
+          <Button variante={peligro ? "peligro-suave" : "secundario"} onClick={() => { if (lleva() >= LEER_MS) alArriesgar(); }}>{arriesgado}</Button>
           <Button variante="primario" onClick={alSeguro} data-autofocus>{seguro}</Button>
         </div>
       </div>
@@ -210,8 +218,9 @@ function VentanaPregunta({ saliendo, titulo, children, seguro, alSeguro, arriesg
 
 /**
  * Una pregunta corta en su propia ventana. Lo seguro (no perder nada, volver a
- * revisar) es el boton principal: recibe el foco, y Escape o tocar fuera son lo
- * mismo que el. En el celular queda abajo, donde estaba el dedo.
+ * revisar) es el boton principal: recibe el foco, y Escape es lo mismo que el, o
+ * `alCerrar` si ese boton hace algo mas que volver. Tocar fuera no la cierra:
+ * un doble clic la haria desaparecer sin que nadie la leyera.
  */
 export function Pregunta({ abierto, ...resto }) {
   const capa = useSalida(abierto, resto);

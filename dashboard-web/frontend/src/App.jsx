@@ -13,7 +13,7 @@ import { useConfiguracion, useResumenHoy } from "./lib/consultas.js";
 import { HORA_RECORDATORIO_CIERRE, enHorario } from "./lib/fechas.js";
 import { pesos } from "./lib/format.js";
 import { registrarApp } from "./lib/pwa.js";
-import { useRuta } from "./lib/ruta.js";
+import { navegar, useRuta } from "./lib/ruta.js";
 import { sonarPago } from "./lib/sonido.js";
 
 import Resumen from "./pages/Resumen.jsx";
@@ -84,9 +84,14 @@ function useAvisoPagoNuevo(resumen, sonido) {
   return recienLlegados;
 }
 
-/** A las 9 p. m., si no hay cierre del dia, un aviso una sola vez por dia. */
-function useRecordatorioCierre(ahora, resumen, activo) {
+/**
+ * A las 9 p. m., si no hay cierre del dia, un recordatorio y uno solo: en Resumen
+ * es la franja de arriba; en las demas secciones, este aviso. En el cierre
+ * mismo no hace falta ninguno.
+ */
+function useRecordatorioCierre(ahora, resumen, activo, ruta) {
   const { mostrar } = useToast();
+  const sobra = ruta.pagina === "resumen" || (ruta.pagina === "reportes" && ruta.partes[0] !== "ventas");
   useEffect(() => {
     if (!activo || !resumen || resumen.cierreGuardado) return;
     if (ahora.h < HORA_RECORDATORIO_CIERRE) return;
@@ -97,8 +102,13 @@ function useRecordatorioCierre(ahora, resumen, activo) {
     } catch {
       /* sin storage se avisa igual, una vez por carga */
     }
-    mostrar({ tipo: "aviso", titulo: "Aún no cierras la caja de hoy", texto: "Ve a Reportes › Cierre del día." });
-  }, [ahora, resumen, activo, mostrar]);
+    if (sobra) return;
+    mostrar({
+      tipo: "aviso",
+      titulo: "Aún no cierras la caja de hoy",
+      accion: { texto: "Cerrar caja", alTocar: () => navegar("/reportes/cierre") },
+    });
+  }, [ahora, resumen, activo, sobra, mostrar]);
 }
 
 /**
@@ -158,7 +168,7 @@ export default function App() {
   useEnVivo();
   const conectada = useConexion();
   useRecuperarConexion(conectada);
-  useRecordatorioCierre(ahora, resumen.data, avisos?.recordarCierre);
+  useRecordatorioCierre(ahora, resumen.data, avisos?.recordarCierre, ruta);
 
   const captura = estadoCaptura(resumen.data?.ultimoPago, enHorario(ahora));
   const Pagina = PAGINAS[ruta.pagina];

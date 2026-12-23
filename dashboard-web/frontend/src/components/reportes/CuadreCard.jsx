@@ -1,18 +1,26 @@
 /**
- * "Cuadre del dia": la tarjeta oscura con Bre-B, tarjeta y efectivo, las
- * ventas, los egresos y el neto. En escritorio tambien lleva los botones de
- * guardar, editar y descargar; en el celular esos van en la barra fija de
- * abajo (BarraAccionCierre).
+ * "Cuadre del dia": la tarjeta oscura con Bre-B, datafono y efectivo, las
+ * ventas, los egresos y el neto. En el computador lleva tambien los botones de
+ * guardar, editar y descargar; en el celular van en la barra fija de abajo.
+ *
+ * Un dia cerrado lleva su sello, como el del cuaderno de caja. Al guardar cae
+ * sobre la tarjeta: es lo que dice, sin leer nada, que ya quedo.
  */
 
+import { forwardRef } from "react";
+
+import { unir } from "../../lib/clases.js";
 import { pesos } from "../../lib/format.js";
 import { Button, HeroCard, MensajeError, Punto } from "../ui/index.jsx";
 import { Iconos } from "../ui/Iconos.jsx";
 
-export function Cuadre({ calc, breb, tarjeta, contado, children, className }) {
+export const Cuadre = forwardRef(function Cuadre({ c, calc, breb, tarjeta, contado, pegado, children }, ref) {
   return (
-    <HeroCard as="aside" className={"cuadre " + (className || "")} aria-labelledby="cuadre-t">
-      <h3 id="cuadre-t" className="hero-etiqueta">Cuadre del día</h3>
+    <HeroCard as="aside" className={unir("cuadre", pegado && "cuadre-pegado", c.recien && "cuadre-recien")} aria-labelledby="cuadre-t">
+      <div className="cuadre-arriba" ref={ref}>
+        <h3 id="cuadre-t" className="hero-etiqueta">Cuadre del día</h3>
+        {c.modo === "guardado" && <span className="sello"><Iconos.Check tam={16} />Cerrado</span>}
+      </div>
       <dl className="cuadre-medios">
         <div><Punto color="var(--b-breb)" /><dt>Bre-B (QR)</dt><dd className="num">{pesos(breb)}</dd></div>
         <div><Punto color="var(--m-tarjeta)" /><dt>Datáfono</dt><dd className="num">{pesos(tarjeta)}</dd></div>
@@ -25,52 +33,32 @@ export function Cuadre({ calc, breb, tarjeta, contado, children, className }) {
       <div className="cuadre-neto">
         <span className="cuadre-neto-etiqueta">Neto del día</span>
         <span className="cuadre-neto-valor num">{pesos(calc.neto)}</span>
-        <span className="cuadre-caja">En caja al cerrar: {pesos(contado)}</span>
+        <span className="cuadre-caja num">En caja al cerrar: {pesos(contado)}</span>
       </div>
+      {c.modo === "guardado" && <p className="cuadre-guardado">{c.textoGuardado}</p>}
       {children}
     </HeroCard>
   );
-}
+});
 
-/** Los botones del cuadre en escritorio, segun el modo. */
+const textoGuardar = (c, corto) =>
+  c.guardando ? "Guardando…" : c.modo === "editando" ? "Guardar cambios" : corto ? "Guardar cierre" : "Guardar cierre del día";
+
+/** Los botones del cuadre en el computador, segun el modo. */
 export function AccionesCuadre({ c }) {
-  if (c.confirmando) {
-    return (
-      <div className="cuadre-confirmar" role="alertdialog" aria-labelledby="confirmar-t">
-        <p id="confirmar-t">¿Guardar sin efectivo?</p>
-        <div className="cuadre-botones">
-          <Button variante="hero-borde" onClick={c.cancelarConfirmacion}>Cancelar</Button>
-          <Button variante="hero" onClick={c.guardarConfirmado} ocupado={c.guardando}>Guardar así</Button>
-        </div>
-      </div>
-    );
-  }
-
   if (c.modo === "guardado") {
     return (
-      <div className="cuadre-acciones">
-        <span className="cuadre-guardado" role="status"><Iconos.Check className="check-dibujo" />{c.textoGuardado}</span>
-        <div className="cuadre-botones">
-          <Button variante="hero-borde" icono={<Iconos.Editar />} onClick={c.editar}>Editar</Button>
-          <Button variante="hero-borde" icono={<Iconos.Descargar tam={16} />} onClick={c.pdf} ocupado={c.descargando}>
-            Descargar PDF
-          </Button>
-        </div>
+      <div className="cuadre-botones">
+        <Button variante="hero-borde" icono={<Iconos.Editar />} onClick={c.editar}>Editar</Button>
+        <Button variante="hero-borde" icono={<Iconos.Descargar tam={16} />} onClick={c.pdf} ocupado={c.descargando}>Descargar PDF</Button>
       </div>
     );
   }
-
   return (
     <div className="cuadre-acciones">
-      {c.puedeGuardar && (
-        <Button variante="hero" onClick={c.guardar} ocupado={c.guardando}>
-          {c.guardando ? "Guardando…" : c.modo === "editando" ? "Guardar cambios" : "Guardar cierre del día"}
-        </Button>
-      )}
-      {c.modo === "editando" && (
-        <Button variante="hero-borde" onClick={c.cancelarEdicion}>Cancelar</Button>
-      )}
-      {c.error && <span className="cuadre-error" role="alert">{c.error}</span>}
+      {c.error && <MensajeError>{c.error}</MensajeError>}
+      {c.puedeGuardar && <Button variante="hero" onClick={c.guardar} ocupado={c.guardando}>{textoGuardar(c)}</Button>}
+      {c.modo === "editando" && <Button variante="hero-borde" onClick={c.cancelarEdicion}>Cancelar</Button>}
       <span className="cuadre-nota">
         {c.modo === "editando" ? "El cambio queda en el historial del cierre." : "Podrás editarlo después si olvidas algo."}
       </span>
@@ -78,27 +66,16 @@ export function AccionesCuadre({ c }) {
   );
 }
 
-/** La barra fija de abajo en el celular: neto + guardar, o editar y PDF. */
+/**
+ * La barra fija de abajo en el celular. Siempre de una sola fila: cada pixel
+ * que ocupa se lo quita a lo que se esta llenando.
+ */
 export function BarraAccionCierre({ c, neto }) {
-  if (c.confirmando) {
-    return (
-      <div className="barra-accion" role="alertdialog" aria-labelledby="confirmar-m">
-        <span id="confirmar-m" style={{ fontWeight: 800 }}>¿Guardar sin efectivo?</span>
-        <div className="barra-accion-botones">
-          <Button variante="secundario" onClick={c.cancelarConfirmacion}>Cancelar</Button>
-          <Button variante="primario" onClick={c.guardarConfirmado} ocupado={c.guardando}>Guardar así</Button>
-        </div>
-      </div>
-    );
-  }
   if (c.modo === "guardado") {
     return (
-      <div className="barra-accion">
-        <span className="barra-accion-estado" role="status"><Iconos.Check className="check-dibujo" />{c.textoGuardado}</span>
-        <div className="barra-accion-botones">
-          <Button variante="secundario" onClick={c.editar}>Editar</Button>
-          <Button variante="secundario" onClick={c.pdf} ocupado={c.descargando}>Descargar PDF</Button>
-        </div>
+      <div className="barra-accion barra-accion-botones">
+        <Button variante="secundario" onClick={c.editar}>Editar</Button>
+        <Button variante="secundario" onClick={c.pdf} ocupado={c.descargando}>Descargar PDF</Button>
       </div>
     );
   }
@@ -110,13 +87,9 @@ export function BarraAccionCierre({ c, neto }) {
           <span>Neto del día</span>
           <strong className="num">{pesos(neto)}</strong>
         </div>
-        {c.puedeGuardar ? (
-          <Button variante="primario" onClick={c.guardar} ocupado={c.guardando}>
-            {c.guardando ? "Guardando…" : c.modo === "editando" ? "Guardar cambios" : "Guardar cierre"}
-          </Button>
-        ) : (
-          <Button variante="secundario" onClick={c.cancelarEdicion} style={{ flex: 1 }}>Cancelar edición</Button>
-        )}
+        {c.puedeGuardar
+          ? <Button onClick={c.guardar} ocupado={c.guardando}>{textoGuardar(c, true)}</Button>
+          : <Button variante="secundario" onClick={c.cancelarEdicion}>Cancelar edición</Button>}
       </div>
     </div>
   );

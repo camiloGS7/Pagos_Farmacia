@@ -162,8 +162,8 @@ button, a {
 
 /* Lo que se ve mas pequeño que 44 px igual se toca en 44: lleva alrededor un
    borde invisible, del ancho que diga --area. */
-.chip, .seg-opcion, .switch, .mov-anular, .ficha-telefono, .por-dia-item-dia, .btn-chico, .meta-nota a, .tabla-enlace { position: relative; }
-:is(.chip, .seg-opcion, .switch, .mov-anular, .ficha-telefono, .por-dia-item-dia, .btn-chico, .meta-nota a, .tabla-enlace)::after {
+.chip, .seg-opcion, .switch, .mov-anular, .ficha-telefono, .por-dia-item-dia, .btn-chico, .btn-pendiente, .meta-nota a, .tabla-enlace { position: relative; }
+:is(.chip, .seg-opcion, .switch, .mov-anular, .ficha-telefono, .por-dia-item-dia, .btn-chico, .btn-pendiente, .meta-nota a, .tabla-enlace)::after {
   content: ""; position: absolute; inset: var(--area, -4px);
 }
 
@@ -333,10 +333,10 @@ tr.fila-nueva, .fila-nueva > .fila-tactil { animation: recien-llegado 3.6s ease-
 /* Barra de accion fija del cierre, encima de la navegacion (movil) */
 .slot-barra-accion:empty { display: none; }
 .barra-accion {
-  padding: 12px 16px;
+  padding: 8px 16px;
   border-top: 1px solid var(--border);
   background: var(--surface);
-  display: flex; flex-direction: column; gap: 10px;
+  display: flex; flex-direction: column; gap: 8px;
 }
 
 /* Barra lateral (tablet y escritorio) */
@@ -472,6 +472,12 @@ tr.fila-nueva, .fila-nueva > .fila-tactil { animation: recien-llegado 3.6s ease-
 .btn-peligro { --fondo: var(--bad-fg); --encima: var(--bad-hover); --hundido: var(--bad-active); color: var(--surface); padding: 0 18px; }
 .btn-peligro-suave { --encima: var(--bad-bg); --hundido: var(--bad-bg); border-color: var(--bad-fg); color: var(--bad-fg); }
 .btn-enlace-peligro { --encima: var(--bad-bg); --hundido: var(--bad-bg); color: var(--bad-fg); }
+/* Lo que quedo sin hacer y se resuelve ahi mismo: "Cerrar este dia". */
+.btn-pendiente {
+  --fondo: var(--warn-bg); --encima: color-mix(in srgb, var(--warn-fg) 16%, var(--surface)); --hundido: color-mix(in srgb, var(--warn-fg) 24%, var(--surface)); --area: -5px;
+  min-height: 34px; padding: 0 12px; border-color: var(--warn-border); border-radius: 10px;
+  background-color: var(--fondo); color: var(--warn-fg); font-size: var(--t-apoyo);
+}
 .btn:disabled { opacity: 0.55; }
 .btn.ocupado { opacity: 1; }
 .btn-bloque { width: 100%; }
@@ -553,6 +559,7 @@ tr.fila-nueva, .fila-nueva > .fila-tactil { animation: recien-llegado 3.6s ease-
 .pill-exito { background: var(--ok-bg); color: var(--ok-fg); }
 .pill-info { background: var(--info-bg); color: var(--info-fg); }
 .pill-warn { background: var(--warn-bg); color: var(--warn-fg); }
+.pill-neutro { background: var(--track); color: var(--muted); }
 .pill-chica { padding: 2px 8px; }
 .pill .punto { width: 6px; height: 6px; background: currentColor; }
 
@@ -646,6 +653,17 @@ tr.fila-nueva, .fila-nueva > .fila-tactil { animation: recien-llegado 3.6s ease-
 .aviso-error { background: var(--bad-bg); color: var(--bad-fg); }
 .aviso-chico { padding: 10px 12px; border-radius: var(--r-control); font-size: var(--t-apoyo); font-weight: 600; }
 .aviso .btn { min-height: 44px; }
+.aviso .btn-fantasma { --encima: color-mix(in srgb, currentColor 10%, transparent); --hundido: color-mix(in srgb, currentColor 18%, transparent); color: inherit; font-weight: 700; }
+.aviso-botones { display: flex; flex-wrap: wrap; gap: 8px; }
+/* En un solo renglon con su boton: arriba de un formulario, cada linea que ocupa
+   un aviso empuja lo que hay que llenar. */
+.aviso-bajo { flex-wrap: nowrap; gap: 8px; padding: 6px 6px 6px 16px; }
+.aviso-bajo .aviso-texto { flex: 1 1 auto; }
+.aviso-bajo .btn { flex: none; }
+@media (max-width: 767px) {
+  .aviso-bajo { padding-left: 14px; font-size: var(--t-apoyo); font-weight: 600; }
+  .aviso-bajo .btn { padding: 0 12px; font-size: var(--t-apoyo); }
+}
 
 /* Carga: siluetas con la forma de lo que va a llegar (CargandoCard). */
 .skeleton { display: block; max-width: 100%; background: var(--skeleton); animation: brillo 1.4s ease-in-out infinite; }
@@ -682,12 +700,15 @@ tr.fila-nueva, .fila-nueva > .fila-tactil { animation: recien-llegado 3.6s ease-
 .hoja > * { flex: none; }
 .hoja-asa { align-self: center; width: 40px; height: 5px; border-radius: 999px; background: var(--border-strong); }
 .hoja-titulo { font-size: var(--t-titulo); line-height: 1.3; font-weight: 800; }
-.hoja-texto { font-size: var(--t-texto); line-height: 1.45; color: var(--text-2); }
+.hoja-texto { display: flex; flex-direction: column; gap: 14px; font-size: var(--t-texto); line-height: 1.45; color: var(--text-2); }
 .hoja-botones { display: grid; grid-template-columns: 1fr 2fr; gap: 10px; }
 .hoja-extras { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; margin: -6px -12px 0; }
 .hoja-confirmar { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px; padding-left: 12px; font-size: var(--t-texto); font-weight: 700; }
-/* La pregunta: lo seguro es el boton grande de la derecha. */
-.pregunta-botones { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; }
+/* La pregunta: lo seguro es el boton grande de la derecha; si no caben los dos
+   en un renglon, el de arriba, que es donde quedo el dedo al tocar "Guardar". */
+.pregunta-botones { display: flex; flex-wrap: wrap-reverse; gap: 10px; }
+.pregunta-botones .btn { flex: 1 1 auto; }
+.pregunta-botones .btn:last-child { flex-grow: 99; }
 .saliendo .scrim { animation: desaparecer var(--salida) ease forwards; }
 .saliendo .hoja { animation: bajar var(--salida) ease-in forwards; }
 @media (min-width: 768px) {
@@ -821,6 +842,8 @@ tr.fila-nueva, .fila-nueva > .fila-tactil { animation: recien-llegado 3.6s ease-
 .fila-tactil-textos { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .fila-tactil-titulo { font-size: var(--t-texto); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fila-tactil-sub { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-apoyo); color: var(--muted); min-width: 0; }
+.fila-dia-sub { flex-wrap: wrap; gap: 0 10px; }
+.fila-dia-sub > span { white-space: nowrap; }
 .fila-tactil-monto { font-size: var(--n-fila); font-weight: 800; white-space: nowrap; }
 .fila-tactil .chevron { flex: none; color: var(--subtle); }
 
@@ -1051,9 +1074,24 @@ tr.fila-nueva, .fila-nueva > .fila-tactil { animation: recien-llegado 3.6s ease-
 /* Reportes */
 .reportes-tabs { width: 100%; }
 @media (min-width: 768px) { .reportes-tabs { width: auto; } }
-.cierre-encabezado { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+/* Las flechas nunca cambian de sitio, sea cual sea el largo de la fecha: se
+   puede tocar varias veces seguidas sin mirar. */
+.cierre-encabezado { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; justify-items: center; gap: 2px 8px; }
 .cierre-encabezado h2 { font-size: var(--t-titulo); line-height: 1.3; font-weight: 800; letter-spacing: -0.01em; }
-.cierre-encabezado .btn { margin-left: auto; }
+.cierre-encabezado .btn-icono { grid-row: 1 / 3; }
+.cierre-estado, .cierre-estado-dia { display: flex; align-items: center; gap: 12px; }
+.cierre-estado { grid-column: 2; grid-row: 2; min-height: 24px; }
+.cierre-estado .btn-chico { min-height: 24px; --area: -10px -8px; }
+@media (min-width: 768px) {
+  .cierre-encabezado { display: flex; }
+  .cierre-encabezado h2 { min-width: 292px; text-align: center; }
+  .cierre-estado { margin-left: 8px; }
+}
+/* Dos columnas donde quepan: lo que se llena y el cuadre, que acompaña al bajar. */
+.cierre { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px; }
+.cierre-columna { flex: 3 1 520px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.cierre > .cuadre { flex: 2 1 320px; }
+@media (min-width: 768px) { .cierre, .cierre-columna { gap: 20px; } }
 .ingresos { padding-top: 4px; padding-bottom: 4px; }
 .ingresos > .card-cabecera { padding: 10px 0 4px; }
 .ingreso { display: flex; flex-direction: column; gap: 10px; padding: 14px 0; }
@@ -1092,7 +1130,8 @@ tr.fila-nueva, .fila-nueva > .fila-tactil { animation: recien-llegado 3.6s ease-
 .egreso-form-campos > :last-child { flex: 1 1 160px; }
 .egreso-form-pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .egreso-form-botones { display: flex; gap: 8px; }
-.egreso { display: flex; align-items: center; gap: 10px; min-height: 58px; border-top: 1px solid var(--track); }
+.egreso { position: relative; isolation: isolate; display: flex; align-items: center; gap: 10px; min-height: 58px; border-top: 1px solid var(--track); }
+.egreso-nuevo::before { content: ""; position: absolute; inset: 2px -10px; z-index: -1; border-radius: 10px; animation: recien-llegado 1.8s ease-out; }
 .egreso-textos { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .egreso-concepto { font-size: var(--t-texto); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .egreso-medio-movil { font-size: var(--t-apoyo); color: var(--muted); }
@@ -1113,6 +1152,20 @@ tr.fila-nueva, .fila-nueva > .fila-tactil { animation: recien-llegado 3.6s ease-
   .egresos-pie-total { gap: 8px; }
 }
 .cuadre { display: flex; flex-direction: column; gap: 14px; }
+.cuadre-arriba { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 36px; margin-bottom: -4px; scroll-margin-top: 32px; }
+/* El sello del cuaderno de caja: un poco torcido, como queda al ponerlo a mano. */
+.sello {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 9px;
+  border: 2px solid var(--hero-accent); border-radius: 8px;
+  color: var(--hero-accent-text); font-size: var(--t-texto); line-height: 1.3; font-weight: 800;
+  transform: rotate(-5deg);
+}
+.cuadre-recien .sello { animation: sellar 260ms 140ms cubic-bezier(0.3, 0, 0.3, 1) backwards; }
+@media (max-width: 767px) { .cuadre-recien .sello { animation-delay: 380ms; } }
+@keyframes sellar {
+  0% { opacity: 0; transform: rotate(-12deg) scale(2.1); }
+  70% { opacity: 1; transform: rotate(-5deg) scale(0.94); }
+}
 .cuadre-medios { display: flex; flex-direction: column; gap: 10px; font-size: var(--t-texto); }
 .cuadre-medios > div { display: flex; align-items: center; gap: 10px; }
 .cuadre-medios dt { flex: 1; color: var(--hero-label); }
@@ -1128,13 +1181,18 @@ tr.fila-nueva, .fila-nueva > .fila-tactil { animation: recien-llegado 3.6s ease-
 .cuadre-caja { font-size: var(--t-apoyo); color: var(--hero-muted); }
 .cuadre-acciones { display: flex; flex-direction: column; gap: 8px; }
 .cuadre-nota { font-size: var(--t-apoyo); text-align: center; color: var(--hero-muted); }
-.cuadre-guardado { display: flex; align-items: center; gap: 8px; font-size: var(--t-apoyo); font-weight: 600; color: var(--hero-label); }
-.cuadre-guardado svg { color: var(--hero-accent); flex: none; }
+.cuadre-guardado { font-size: var(--t-apoyo); color: var(--hero-muted); }
 .cuadre-botones { display: flex; gap: 8px; }
 .cuadre-botones .btn { flex: 1; }
-.cuadre-confirmar { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: var(--r-control); background: var(--seg-dark); }
-.cuadre-confirmar p { font-size: var(--t-texto); font-weight: 700; }
-.cuadre-error { font-size: var(--t-apoyo); font-weight: 600; color: var(--hero-bad); }
+.cuadre .campo-error { margin: 0; color: var(--hero-bad); }
+/* La cuenta del efectivo, dentro de la pregunta: con los numeros en columna se ve cual esta mal. */
+.cuenta { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: var(--r-control); background: var(--raised); color: var(--text); }
+.cuenta > div { display: flex; justify-content: space-between; gap: 12px; }
+.cuenta dt { color: var(--muted); }
+.cuenta dd { font-weight: 700; white-space: nowrap; }
+.cuenta-total { padding-top: 8px; border-top: 1px solid var(--border-strong); }
+.cuenta-total dt { color: var(--text); font-weight: 700; }
+.cuenta-total dd { font-weight: 800; }
 @media (min-width: 768px) {
   .cuadre { gap: 18px; padding: 24px; }
   .cuadre-medios { gap: 12px; }
@@ -1148,13 +1206,17 @@ tr.fila-nueva, .fila-nueva > .fila-tactil { animation: recien-llegado 3.6s ease-
 .barra-accion-neto { flex: none; display: flex; flex-direction: column; gap: 2px; }
 .barra-accion-neto span { font-size: var(--t-apoyo); font-weight: 700; color: var(--muted); }
 .barra-accion-neto strong { font-size: var(--n-fila); font-weight: 800; }
-.barra-accion .btn-primario { flex: 1; min-height: 50px; border-radius: var(--r-caja); font-weight: 800; }
-.barra-accion-estado { display: flex; align-items: center; gap: 8px; font-size: var(--t-apoyo); font-weight: 600; color: var(--text-2); }
-.barra-accion-estado svg { color: var(--brand); flex: none; }
+.barra-accion-fila .btn { flex: 1; }
+.barra-accion .btn-primario { font-weight: 800; }
+.barra-accion .campo-error { margin: 0; }
 .barra-accion-botones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .anteriores { padding: 4px 16px 6px; }
 .anteriores > .card-cabecera { padding: 10px 0 4px; }
-.anteriores-fila-der { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; }
+.fila-dia-der { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+.fila-dia-neto { display: inline-flex; align-items: baseline; gap: 6px; white-space: nowrap; font-size: var(--t-apoyo); color: var(--muted); }
+.fila-dia-neto strong { font-size: var(--n-fila); font-weight: 800; color: var(--text); }
+.celda-dia { font-weight: 600; white-space: nowrap; }
+.tabla .btn-pendiente { margin-block: -6px; }
 @media (min-width: 768px) {
   .anteriores { padding: 0; }
   .anteriores > .card-cabecera { padding: 20px 24px 8px; }
@@ -1189,10 +1251,13 @@ tr.fila-nueva, .fila-nueva > .fila-tactil { animation: recien-llegado 3.6s ease-
 .por-dia-lista { padding: 4px 16px 6px; }
 .por-dia-lista > .card-cabecera { padding: 10px 0 6px; }
 .por-dia-item { padding: 12px 0; border-top: 1px solid var(--track); display: flex; flex-direction: column; gap: 6px; }
-.por-dia-item-arriba { display: flex; align-items: center; gap: 8px; }
-.por-dia-item-dia { --area: -12px 0; flex: 1; color: inherit; text-decoration: none; font-size: var(--t-texto); font-weight: 700; }
-.por-dia-item-neto { min-width: 96px; text-align: right; font-size: var(--n-fila); font-weight: 800; }
-.por-dia-item-detalle { font-size: var(--t-apoyo); line-height: 1.45; color: var(--muted); }
+.por-dia-item-arriba { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; }
+.por-dia-item-dia { --area: -12px 0; flex: 1; color: inherit; text-decoration: none; white-space: nowrap; font-size: var(--t-texto); font-weight: 700; }
+.por-dia-item > .btn-pendiente { align-self: flex-start; margin: 2px 0; }
+.por-dia-item .fila-dia-neto { margin-left: auto; }
+.por-dia-item-detalle { display: grid; grid-template-columns: 1fr 1fr; gap: 0 16px; font-size: var(--t-apoyo); line-height: 1.5; }
+.por-dia-item-detalle > div { display: flex; gap: 6px; white-space: nowrap; }
+.por-dia-item-detalle dt { color: var(--muted); }
 
 /* Configuracion */
 .config { max-width: 880px; display: flex; flex-direction: column; gap: 16px; }

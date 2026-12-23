@@ -14,11 +14,11 @@ import { useApp } from "../../App.jsx";
 import { useDescarga } from "../../hooks/useDescarga.js";
 import { mensajeDeError, pedir, query } from "../../lib/api.js";
 import { sumarDias } from "../../lib/fechas.js";
-import { diaCorto, diaMes, pesos, plural, porcentaje } from "../../lib/format.js";
+import { diaConNumero, diaCorto, diaMes, pesos, plural, porcentaje } from "../../lib/format.js";
 import { BarraApilada, ListaReparto } from "../Reparto.jsx";
-import { Aviso, BotonIcono, Button, Card, CabeceraCard, CargandoCard, Chip, HeroCard, Pill, Punto, Segmented } from "../ui/index.jsx";
+import { Aviso, BotonIcono, Button, Card, CabeceraCard, CargandoCard, Chip, HeroCard, Punto, Segmented } from "../ui/index.jsx";
 import { Iconos } from "../ui/Iconos.jsx";
-import { ESTADOS_DIA } from "./CierreDia.jsx";
+import { EstadoDia, porCerrar } from "./EstadoDia.jsx";
 
 const RANGOS = [
   { valor: "hoy", etiqueta: "Hoy" },
@@ -134,9 +134,11 @@ export default function VentasTotales() {
   const notaEgresos = t.egresos ? `${porcentaje(t.ventas ? t.egresos / t.ventas : 0)} de las ventas` : "Sin egresos";
   const raya = "—";
 
-  const avisoFaltantes = d.diasSinCierre > 0 && (
-    <Aviso tono="warn">
-      {plural(d.diasSinCierre, "día sin cierre", "días sin cierre")}: ahí falta el efectivo. Ciérralos para ver el total real.
+  const abiertos = d.filas.filter(porCerrar);
+  const avisoFaltantes = abiertos.length > 0 && (
+    <Aviso tono="warn"
+      accion={<a className="btn btn-secundario" href={`#/reportes/cierre/${abiertos[0].fecha}`}>Cerrar el {diaConNumero(abiertos[0].fecha)}</a>}>
+      {plural(abiertos.length, "día sin cierre", "días sin cierre")}: a estos totales les falta el efectivo.
     </Aviso>
   );
 
@@ -171,23 +173,24 @@ export default function VentasTotales() {
         <Card className="por-dia-lista" aria-labelledby="dia-t">
           <CabeceraCard id="dia-t" nivel={3} titulo="Por día" />
           <ul>
-            {d.filas.map((f) => {
-              const e = ESTADOS_DIA[f.estado];
-              return (
-                <li key={f.fecha} className="por-dia-item">
-                  <div className="por-dia-item-arriba">
-                    <a className="por-dia-item-dia" href={`#/reportes/cierre/${f.fecha}`}>
-                      {diaCorto(f.fecha)}
-                    </a>
-                    <Pill tono={e.tono} className="pill-chica">{e.texto}</Pill>
-                    <span className="por-dia-item-neto num">{pesos(f.neto)}</span>
-                  </div>
-                  <span className="por-dia-item-detalle num">
-                    Bre-B {pesos(f.breb)} · Datáfono {f.tarjeta === null ? raya : pesos(f.tarjeta)} · Efectivo {f.efectivo === null ? raya : pesos(f.efectivo)} · Egresos {f.egresos ? pesos(f.egresos) : raya}
-                  </span>
-                </li>
-              );
-            })}
+            {d.filas.map((f) => (
+              <li key={f.fecha} className="por-dia-item">
+                <div className="por-dia-item-arriba">
+                  <a className="por-dia-item-dia" href={`#/reportes/cierre/${f.fecha}`}>
+                    {diaCorto(f.fecha)}
+                  </a>
+                  {!porCerrar(f) && <EstadoDia dia={f} />}
+                  <span className="fila-dia-neto"><span>Neto</span><strong className="num">{pesos(f.neto)}</strong></span>
+                </div>
+                <dl className="por-dia-item-detalle num">
+                  <div><dt>Bre-B</dt><dd>{pesos(f.breb)}</dd></div>
+                  <div><dt>Datáfono</dt><dd>{f.tarjeta === null ? raya : pesos(f.tarjeta)}</dd></div>
+                  <div><dt>Efectivo</dt><dd>{f.efectivo === null ? raya : pesos(f.efectivo)}</dd></div>
+                  <div><dt>Egresos</dt><dd>{f.egresos ? pesos(f.egresos) : raya}</dd></div>
+                </dl>
+                {porCerrar(f) && <EstadoDia dia={f} />}
+              </li>
+            ))}
           </ul>
         </Card>
       </>
@@ -248,23 +251,20 @@ export default function VentasTotales() {
               </tr>
             </thead>
             <tbody>
-              {d.filas.map((f) => {
-                const e = ESTADOS_DIA[f.estado];
-                return (
-                  <tr key={f.fecha}>
-                    <td style={{ fontWeight: 600, whiteSpace: "nowrap" }}>
-                      <a className="tabla-enlace" href={`#/reportes/cierre/${f.fecha}`}>{diaCorto(f.fecha)}</a>
-                    </td>
-                    <td className="der num">{pesos(f.breb)}</td>
-                    <td className="der num">{f.tarjeta === null ? raya : pesos(f.tarjeta)}</td>
-                    <td className="der num">{f.efectivo === null ? raya : pesos(f.efectivo)}</td>
-                    <td className="der num" style={{ fontWeight: 700 }}>{pesos(f.ventas)}</td>
-                    <td className="der tenue num">{f.egresos ? pesos(f.egresos) : raya}</td>
-                    <td className="der fuerte num">{pesos(f.neto)}</td>
-                    <td className="der"><Pill tono={e.tono}>{e.texto}</Pill></td>
-                  </tr>
-                );
-              })}
+              {d.filas.map((f) => (
+                <tr key={f.fecha}>
+                  <td className="celda-dia">
+                    <a className="tabla-enlace" href={`#/reportes/cierre/${f.fecha}`}>{diaCorto(f.fecha)}</a>
+                  </td>
+                  <td className="der num">{pesos(f.breb)}</td>
+                  <td className="der num">{f.tarjeta === null ? raya : pesos(f.tarjeta)}</td>
+                  <td className="der num">{f.efectivo === null ? raya : pesos(f.efectivo)}</td>
+                  <td className="der num" style={{ fontWeight: 700 }}>{pesos(f.ventas)}</td>
+                  <td className="der tenue num">{f.egresos ? pesos(f.egresos) : raya}</td>
+                  <td className="der fuerte num">{pesos(f.neto)}</td>
+                  <td className="der"><EstadoDia dia={f} /></td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>

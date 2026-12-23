@@ -94,6 +94,12 @@ export function diaSemana(iso) {
   return mayuscula(DIAS[partes(iso).semana]);
 }
 
+/** "2026-10-21" -> "miércoles 21" (dentro de una frase o un boton) */
+export function diaConNumero(iso) {
+  const p = partes(iso);
+  return `${DIAS[p.semana]} ${p.dia}`;
+}
+
 /** "2026-10-21" -> "mié" (eje de la grafica) */
 export function diaSemanaCorto(iso) {
   return DIAS_CORTOS[partes(iso).semana];
