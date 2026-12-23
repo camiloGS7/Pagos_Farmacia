@@ -5,6 +5,7 @@ import { BarraInferior, BarraLateral, BarraSuperior, SECCIONES, estadoCaptura } 
 import { useToast } from "./components/ui/Toast.jsx";
 import { useAhora } from "./hooks/useAhora.js";
 import { useBreakpoint } from "./hooks/useBreakpoint.js";
+import { useEnVivo } from "./hooks/useEnVivo.js";
 import { useTema } from "./hooks/useTema.js";
 import { banco } from "./lib/bancos.js";
 import { useConexion } from "./lib/conexion.js";
@@ -152,6 +153,7 @@ export default function App() {
 
   const recienLlegados = useAvisoPagoNuevo(resumen.data, avisos?.sonido);
   useVersionNueva();
+  useEnVivo();
   const conectada = useConexion();
   useRecuperarConexion(conectada);
   useRecordatorioCierre(ahora, resumen.data, avisos?.recordarCierre);

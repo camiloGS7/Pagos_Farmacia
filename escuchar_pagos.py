@@ -1,14 +1,21 @@
 """
-Escucha permanente: mantiene una conexion IMAP abierta contra Gmail en modo
-IDLE y registra el pago en Neon a los pocos segundos de que llegue el correo
-de Nequi, en vez de esperar el proximo ciclo programado.
+Vigilancia permanente: mantiene una conexion IMAP abierta contra Gmail, mira
+cada 2 segundos si entro un correo y registra el pago en Neon enseguida, en vez
+de esperar el proximo ciclo programado.
 
 Que cambia frente a procesar_pagos.py:
 
     procesar_pagos.py   corre, pregunta "hay algo nuevo?", guarda y se muere.
                         Lo lanza GitHub Actions cada 5-10 minutos.
-    escuchar_pagos.py   no se muere: le dice a Gmail "avisame cuando llegue
-                        algo" y se queda ahi. Pensado para Railway.
+    escuchar_pagos.py   no se muere: se queda conectado y mirando la bandeja.
+                        Pensado para Railway.
+
+Por que pregunta en vez de usar IDLE (el "avisame cuando llegue algo" de IMAP):
+asi funcionaba antes, y Gmail avisaba tarde. Medido en diciembre de 2026 sobre
+79 pagos: el correo de Nequi llega a Gmail 1 segundo despues del pago, pero el
+pago quedaba en la base 21 segundos despues (hasta 50), y de vez en cuando el
+aviso se perdia y tocaba esperar 10 minutos. Cada pago deja en el log cuanto
+tardo desde que llego a Gmail, para poder comprobarlo.
 
 Toda la logica de parseo y de guardado se reutiliza de procesar_pagos.py por
 import: aqui no hay una segunda copia del parser que se pueda quedar atras el
@@ -64,18 +71,19 @@ from procesar_pagos import (
     numeros_ya_guardados,
 )
 
-# Cada cuanto cortar el IDLE y volver a abrirlo. Gmail corta por su cuenta un
-# IDLE que lleve demasiado tiempo (la documentacion habla de ~29 minutos), y
-# una conexion cortada por el servidor no siempre avisa: se queda muda. Aqui se
-# refresca mucho antes a proposito, porque cada refresco es tambien una
-# revision completa de la bandeja: si un aviso de IDLE se perdiera por lo que
-# sea, el pago no espera mas de este rato en registrarse.
-SEGUNDOS_REFRESCO_IDLE = 10 * 60
+# Cada cuanto se mira si entro un correo. De noche no hay ventas y se mira con
+# calma: no tiene sentido gastarle consultas a Gmail.
+SEGUNDOS_ENTRE_MIRADAS = 2
+SEGUNDOS_ENTRE_MIRADAS_NOCHE = 15
+HORA_ABRE, HORA_CIERRA = 6, 23  # hora de Colombia, con margen sobre el horario
 
-# Timeout de socket para los comandos normales (login, search, fetch). No
-# afecta al IDLE: imapclient espera ahi con poll(), no con el timeout del
-# socket. Sirve para que un comando contra un servidor que dejo de responder
-# falle en un minuto y entre al camino de reconexion, en vez de colgarse.
+# Cada cuanto se repasa la ventana completa aunque no haya nada nuevo. Es la
+# red de seguridad: reintenta lo que no se pudo guardar y recoge cualquier
+# correo que la mirada rapida se hubiera saltado.
+SEGUNDOS_REPASO = 2 * 60
+
+# Timeout de socket. Un comando contra un servidor que dejo de responder falla
+# en un minuto y entra al camino de reconexion, en vez de quedarse colgado.
 SEGUNDOS_TIMEOUT_SOCKET = 60
 
 # Reconexion: se empieza en 30 segundos y se va doblando hasta el tope. Si
@@ -83,11 +91,6 @@ SEGUNDOS_TIMEOUT_SOCKET = 60
 # sirve para que nos empiece a bloquear.
 SEGUNDOS_REINTENTO = 30
 SEGUNDOS_REINTENTO_MAX = 5 * 60
-
-# Las respuestas de IDLE que significan "entro algo a la bandeja". Las demas
-# (el "Still here" con que Gmail mantiene viva la conexion, los cambios de
-# bandera cuando abres un correo en el celular) no ameritan ir a buscar.
-AVISOS_DE_CORREO_NUEVO = (b"EXISTS", b"RECENT")
 
 # Colombia no usa horario de verano desde 1993, asi que el desfase es fijo. Se
 # pone explicito porque Railway corre en UTC: sin esto los logs irian cinco
@@ -101,12 +104,11 @@ class ParadaSolicitada(Exception):
 
 
 def _pedir_parada(numero_de_senal, _marco):
-    """Convierte la senal en una excepcion para cortar la espera del IDLE.
+    """Convierte la senal en una excepcion para cortar la espera entre miradas.
 
-    Sin esto el proceso seguiria bloqueado en idle_check hasta el proximo
-    refresco, y Railway lo mataria a lo bruto a los pocos segundos. Lanzar
-    desde el manejador interrumpe la espera al instante y deja que el cierre
-    ordenado (logout) alcance a correr.
+    Lanzar desde el manejador interrumpe la espera al instante y deja que el
+    cierre ordenado (logout) alcance a correr antes de que Railway mate el
+    proceso a lo bruto.
     """
     raise ParadaSolicitada(signal.Signals(numero_de_senal).name)
 
@@ -159,11 +161,6 @@ def conectar():
     )
     cliente.login(EMAIL_ACCOUNT, APP_PASSWORD)
 
-    # Sin IDLE no hay nada que hacer aqui; mejor decirlo claro que quedarse
-    # esperando un aviso que el servidor nunca va a mandar.
-    if not cliente.has_capability("IDLE"):
-        raise RuntimeError("El servidor IMAP no ofrece IDLE; este script no sirve contra el.")
-
     cliente.select_folder("INBOX")
     logging.info(
         "Conectado a %s como %s; bandeja INBOX seleccionada.", IMAP_SERVER, EMAIL_ACCOUNT
@@ -178,7 +175,7 @@ def cerrar(cliente):
     try:
         cliente.logout()
     except Exception:
-        # Un logout sobre una conexion ya rota (o en pleno IDLE) falla. No
+        # Un logout sobre una conexion ya rota falla. No
         # importa: lo unico que queda por hacer es soltar el socket.
         try:
             cliente.shutdown()
@@ -201,7 +198,7 @@ def buscar_recientes(cliente):
     Eso si es nuestro y nadie mas lo toca.
 
     El SINCE no es un filtro de duplicados, es solo un tope: sin el, cada ciclo
-    de 10 minutos volveria a escanear la bandeja entera, y la corrida se iria
+    volveria a escanear la bandeja entera, y la corrida se iria
     alargando sola para siempre. Con DIAS_DE_MARGEN=1 la ventana son entre 24
     y 48 horas (SINCE trabaja por dias, no por horas), de sobra para cubrir el
     desfase UTC vs Colombia; los barridos mas amplios los hace reconciliar.py.
@@ -227,6 +224,14 @@ def cuerpo_crudo(respuesta):
     return None
 
 
+def anotar_demora(uid, respuesta):
+    """Deja en el log cuantos segundos pasaron entre que el correo llego a
+    Gmail (INTERNALDATE) y que quedo en la base."""
+    llego = respuesta.get(b"INTERNALDATE")
+    if llego:
+        logging.info("UID %s en la base %.0f s despues de llegar a Gmail.", uid, time.time() - llego.timestamp())
+
+
 def procesar_correo(cliente, conexion_db, uid, ya_guardados, ya_bold=None):
     """Guarda el pago de un correo y lo marca como leido. Devuelve True si
     quedo resuelto; False solo cuando algo merece que alguien lo mire.
@@ -241,7 +246,7 @@ def procesar_correo(cliente, conexion_db, uid, ya_guardados, ya_bold=None):
     El orden (marcar solo despues de guardar) tambien se mantiene: asi lo que
     ves sin leer en el telefono es de verdad lo que nadie pudo registrar.
     """
-    respuesta = cliente.fetch([uid], ["BODY.PEEK[]"]).get(uid)
+    respuesta = cliente.fetch([uid], ["BODY.PEEK[]", "INTERNALDATE"]).get(uid)
     crudo = cuerpo_crudo(respuesta) if respuesta else None
     if crudo is None:
         logging.warning("No se pudo traer el correo UID %s; queda sin leer.", uid)
@@ -256,7 +261,9 @@ def procesar_correo(cliente, conexion_db, uid, ya_guardados, ya_bold=None):
     if bold.es_de_bold(mensaje):
         if ya_bold is None:
             return False
-        resuelto, _ = bold.procesar_mensaje(conexion_db, mensaje, asunto, ya_bold)
+        resuelto, guardado = bold.procesar_mensaje(conexion_db, mensaje, asunto, ya_bold)
+        if guardado:
+            anotar_demora(uid, respuesta)
         if resuelto:
             cliente.add_flags([uid], [SEEN])
         else:
@@ -298,6 +305,7 @@ def procesar_correo(cliente, conexion_db, uid, ya_guardados, ya_bold=None):
     # guardar_transaccion devuelve True tambien cuando el pago ya estaba en la
     # base (choca contra el UNIQUE): ya quedo procesado, se puede marcar igual.
     if guardar_transaccion(conexion_db, datos):
+        anotar_demora(uid, respuesta)
         cliente.add_flags([uid], [SEEN])
         return True
 
@@ -312,8 +320,8 @@ def revisar_bandeja(cliente, motivo, resueltos):
 
     'resueltos' es el conjunto de UIDs que ya se dieron por terminados desde
     que se abrio esta conexion. Es solo una optimizacion para no volver a
-    bajar de Gmail los mismos correos cada diez minutos: sin el, en estado
-    estable cada ciclo descargaria todos los correos del dia completos (unos
+    bajar de Gmail los mismos correos en cada repaso: sin el, en estado
+    estable cada repaso descargaria todos los correos del dia completos (unos
     16 KB cada uno) para terminar descubriendo que ya estaban todos.
 
     No es un mecanismo de "ya procesado" -- ese sigue siendo el UNIQUE en la
@@ -323,17 +331,18 @@ def revisar_bandeja(cliente, motivo, resueltos):
     reconectar arranca vacio y se verifica todo otra vez contra Neon.
     """
     uids = buscar_recientes(cliente)
+    procesar_tanda(cliente, uids, motivo, resueltos)
+
+
+def procesar_tanda(cliente, uids, motivo, resueltos):
+    """Procesa los correos de esa lista que no esten ya resueltos. Sin ninguno
+    pendiente no toca la base: asi Neon se puede dormir entre pago y pago."""
     nuevos = [uid for uid in uids if uid not in resueltos]
     if not nuevos:
-        logging.info(
-            "Nada nuevo: %d correo(s) en la ventana, todos ya resueltos (%s).",
-            len(uids),
-            motivo,
-        )
         return
 
     logging.info(
-        "%d correo(s) por revisar de %d en la ventana (%s).", len(nuevos), len(uids), motivo
+        "%d correo(s) por revisar (%s).", len(nuevos), motivo
     )
     with base_de_datos() as conexion_db:
         # Una sola consulta para saber que pagos ya estan en Neon, en vez de un
@@ -355,16 +364,40 @@ def revisar_bandeja(cliente, motivo, resueltos):
                 )
 
 
-def hay_correo_nuevo(respuestas):
-    for respuesta in respuestas:
-        for parte in respuesta:
-            if isinstance(parte, bytes) and parte.upper() in AVISOS_DE_CORREO_NUEVO:
-                return True
-    return False
+def siguiente_uid(cliente):
+    """El numero que Gmail le pondra al proximo correo (UIDNEXT). Si subio
+    desde la ultima vez, entro algo.
+
+    Se vuelve a abrir la carpeta en cada mirada a proposito: dentro de una
+    sesion abierta Gmail muestra una foto de la bandeja que puede ir atrasada,
+    y abrirla de nuevo obliga a tomar otra.
+    """
+    return cliente.select_folder("INBOX")[b"UIDNEXT"]
 
 
-def escuchar(cliente):
-    """Bucle de escucha. Solo sale lanzando: o se cayo la conexion, o nos
+def de_pagos(cliente, desde, hasta):
+    """De los correos con UID entre desde y hasta (sin incluirlo), cuales son
+    de Nequi o de Bold.
+
+    Se piden por numero y no con una busqueda por remitente: el buscador de
+    Gmail puede tardar en enterarse de un correo que ya esta en la bandeja.
+    """
+    llave = "BODY.PEEK[HEADER.FIELDS (FROM)]"
+    encontrados = []
+    for uid, datos in cliente.fetch(f"{desde}:{hasta - 1}", [llave]).items():
+        cabecera = b"".join(v for k, v in datos.items() if k.startswith(b"BODY[HEADER")).lower()
+        if REMITENTE_NEQUI.lower().encode() in cabecera or REMITENTE_BOLD.lower().encode() in cabecera:
+            encontrados.append(uid)
+    return sorted(encontrados)
+
+
+def pausa_entre_miradas():
+    hora = datetime.now(ZONA_COLOMBIA).hour
+    return SEGUNDOS_ENTRE_MIRADAS if HORA_ABRE <= hora < HORA_CIERRA else SEGUNDOS_ENTRE_MIRADAS_NOCHE
+
+
+def vigilar(cliente):
+    """Bucle de vigilancia. Solo sale lanzando: o se cayo la conexion, o nos
     pidieron parar.
     """
     # UIDs ya resueltos, solo mientras viva esta conexion. Al reconectar
@@ -372,48 +405,33 @@ def escuchar(cliente):
     # la ventana contra Neon, sin fiarse de nada que quedara en memoria.
     resueltos = set()
 
-    # Primera pasada antes de entrar en IDLE: recupera lo que llego mientras no
-    # habia nadie escuchando (un redeploy de Railway, un corte de red, la
-    # primera vez que arranca), lo hayan abierto en el celular o no.
+    # El numero se toma ANTES del primer repaso: lo que entre mientras tanto
+    # queda por encima y lo ve la primera mirada.
+    proximo = siguiente_uid(cliente)
+
+    # Recupera lo que llego mientras no habia nadie vigilando (un redeploy de
+    # Railway, un corte de red, la primera vez que arranca).
     revisar_bandeja(cliente, "al conectar", resueltos)
+    ultimo_repaso = time.monotonic()
+    logging.info("Vigilando la bandeja cada %d s.", pausa_entre_miradas())
 
     while True:
-        cliente.idle()
-        logging.info(
-            "En IDLE, esperando correos de Nequi y Bold (refresco en %d minuto(s)).",
-            SEGUNDOS_REFRESCO_IDLE // 60,
-        )
+        time.sleep(pausa_entre_miradas())
 
-        empezo = time.monotonic()
-        respuestas = cliente.idle_check(timeout=SEGUNDOS_REFRESCO_IDLE)
-        esperados = time.monotonic() - empezo
+        ahora_va = siguiente_uid(cliente)
+        if ahora_va > proximo:
+            procesar_tanda(cliente, de_pagos(cliente, proximo, ahora_va), "correo nuevo", resueltos)
+            proximo = ahora_va
 
-        # idle_check devuelve una lista vacia en dos casos muy distintos: se
-        # acabo el plazo sin novedades, o el servidor cerro la conexion por
-        # debajo. La pista es el reloj: un socket cerrado contesta "no hay
-        # nada" al instante, no al final del plazo. Sin esta comprobacion el
-        # proceso se quedaria girando en vacio contra una conexion muerta,
-        # creyendo que simplemente no han entrado pagos.
-        if not respuestas and esperados < SEGUNDOS_REFRESCO_IDLE / 2:
-            raise ConnectionError(
-                f"El IDLE volvio vacio a los {esperados:.1f}s de un plazo de "
-                f"{SEGUNDOS_REFRESCO_IDLE}s: la conexion parece cerrada."
-            )
+        if time.monotonic() - ultimo_repaso >= SEGUNDOS_REPASO:
+            revisar_bandeja(cliente, "repaso", resueltos)
+            ultimo_repaso = time.monotonic()
 
-        # El DONE arrastra los avisos que llegaron entre el idle_check y este
-        # momento. Se suman para no perder un correo que entre justo ahi.
-        _, pendientes = cliente.idle_done()
-        respuestas += pendientes
-        logging.info(
-            "Salgo de IDLE tras %.0f s (%d respuesta(s)).", esperados, len(respuestas)
-        )
 
-        if hay_correo_nuevo(respuestas):
-            revisar_bandeja(cliente, "aviso de IDLE", resueltos)
-        else:
-            # Se revisa igual en cada refresco. Cuesta una busqueda cada diez
-            # minutos y cubre el caso de un aviso perdido.
-            revisar_bandeja(cliente, "refresco de IDLE", resueltos)
+def pide_calma(error):
+    """True si Gmail corto por exceso de uso: insistir pronto lo empeora."""
+    texto = str(error).upper()
+    return any(p in texto for p in ("OVERQUOTA", "THROTTLED", "BANDWIDTH", "TOO MANY"))
 
 
 def bucle_principal():
@@ -423,7 +441,7 @@ def bucle_principal():
         try:
             cliente = conectar()
             espera = SEGUNDOS_REINTENTO  # conexion buena: se reinicia el backoff
-            escuchar(cliente)
+            vigilar(cliente)
 
         except ParadaSolicitada:
             cerrar(cliente)
@@ -440,13 +458,15 @@ def bucle_principal():
                 f"si cambias la clave de la cuenta."
             )
 
-        except Exception:
-            # Cae aqui cualquier cosa que corte la escucha: Gmail cerro la
+        except Exception as error:
+            # Cae aqui cualquier cosa que corte la vigilancia: Gmail cerro la
             # conexion, se fue la red, o Neon no contesto. El traceback
             # completo queda en el log; el camino a seguir es el mismo en
             # todos los casos, reconectar de cero.
-            logging.exception("Se corto la escucha.")
+            logging.exception("Se corto la vigilancia.")
             cerrar(cliente)
+            if pide_calma(error):
+                espera = SEGUNDOS_REINTENTO_MAX
             logging.info("Reconecto en %d segundo(s).", espera)
             time.sleep(espera)
             espera = min(espera * 2, SEGUNDOS_REINTENTO_MAX)

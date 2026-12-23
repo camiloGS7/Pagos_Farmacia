@@ -27,7 +27,10 @@ export const clienteConsultas = new QueryClient({
   },
 });
 
-/** Cada 60 s: la captura del correo tarda segundos, y asi no se gastan consultas a Neon. */
+/**
+ * Respaldo cada 60 s. Lo normal es enterarse al instante por la conexion en
+ * vivo (hooks/useEnVivo.js); esto cubre cuando esa conexion falla.
+ */
 export const REFRESCO_MS = 60000;
 
 export function useResumenHoy() {

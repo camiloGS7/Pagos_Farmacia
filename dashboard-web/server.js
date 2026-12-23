@@ -36,6 +36,7 @@ app.use(require("./rutas/captura")(pool));
 app.use(require("./rutas/reportes")(pool));
 app.use(require("./rutas/fiados")(pool, { enTransaccion }));
 app.use(require("./rutas/faltantes")(pool));
+app.use(require("./rutas/envivo")(pool));
 
 // Cualquier otra /api/... responde 404 en JSON, no con el index.html.
 app.use("/api", (_req, res) => res.status(404).json({ error: "Ruta no encontrada." }));
