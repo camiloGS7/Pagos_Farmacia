@@ -1,16 +1,16 @@
 /**
  * Barra apilada + lista con punto, nombre, cantidad, monto y porcentaje. La
- * usan "Por banco" (Resumen) y "Por medio de pago" (Ventas totales, celular).
+ * usan "Por banco" (Resumen) y "Por medio de pago" (Ventas totales).
  */
 
 import { pesos, plural, porcentaje } from "../lib/format.js";
 import { Punto } from "./ui/index.jsx";
 
-export function BarraApilada({ partes, total, alto }) {
+export function BarraApilada({ partes, total }) {
   const visibles = partes.filter((p) => p.total > 0);
   const descripcion = visibles.map((p) => `${p.label} ${porcentaje(total ? p.total / total : 0)}`).join(", ");
   return (
-    <div className="barra-apilada" role="img" aria-label={descripcion || "Sin datos"} style={alto ? { height: alto } : undefined}>
+    <div className="barra-apilada" role="img" aria-label={descripcion || "Sin datos"}>
       {visibles.length ? (
         visibles.map((p) => (
           <span key={p.clave || p.label} style={{ width: `${(p.total / total) * 100}%`, background: p.color }} />
@@ -22,6 +22,7 @@ export function BarraApilada({ partes, total, alto }) {
   );
 }
 
+/** `total: null` en una parte es que todavia no se sabe: sale una raya, no un cero. */
 export function ListaReparto({ partes, total, mostrarCantidad = true }) {
   return (
     <ul className="reparto-lista">
@@ -32,8 +33,8 @@ export function ListaReparto({ partes, total, mostrarCantidad = true }) {
             <span>{p.label}</span>
             {mostrarCantidad && <span className="reparto-pagos">{plural(p.pagos, "pago", "pagos")}</span>}
           </span>
-          <span className="reparto-monto num">{pesos(p.total)}</span>
-          <span className="reparto-pct num">{porcentaje(total ? p.total / total : 0)}</span>
+          <span className="reparto-monto num">{p.total === null ? "—" : pesos(p.total)}</span>
+          <span className="reparto-pct num">{p.total !== null && porcentaje(total ? p.total / total : 0)}</span>
         </li>
       ))}
     </ul>

@@ -44,6 +44,13 @@ export function pesosCortos(n) {
   return String(v);
 }
 
+/** Con que se pago: "en efectivo", "por transferencia" o, si fue con los dos, cuanto de cada uno. */
+export function porMedio(efectivo, transferencia) {
+  if (!transferencia) return "en efectivo";
+  if (!efectivo) return "por transferencia";
+  return `${pesos(efectivo)} en efectivo y ${pesos(transferencia)} por transferencia`;
+}
+
 /** 0.304 -> "30 %" */
 export function porcentaje(fraccion) {
   return `${Math.round((fraccion || 0) * 100)} %`;
@@ -102,6 +109,17 @@ export function diaMedio(iso) {
 export function diaMes(iso) {
   const p = partes(iso);
   return `${p.dia} ${MESES_CORTOS[p.mes - 1]}`;
+}
+
+/**
+ * Un periodo dentro de una frase: "de hoy", "del 19 de diciembre", "del 16 al 22 de
+ * diciembre" o, si pasa de un mes a otro, "del 23 nov al 22 dic".
+ */
+export function delPeriodo(desde, hasta, hoy) {
+  const [a, b] = [partes(desde), partes(hasta)];
+  if (desde === hasta) return desde === hoy ? "de hoy" : `del ${b.dia} de ${MESES[b.mes - 1]}`;
+  if (desde.slice(0, 7) === hasta.slice(0, 7)) return `del ${a.dia} al ${b.dia} de ${MESES[b.mes - 1]}`;
+  return `del ${diaMes(desde)} al ${diaMes(hasta)}`;
 }
 
 /** "2026-10-21" -> "Miércoles" */

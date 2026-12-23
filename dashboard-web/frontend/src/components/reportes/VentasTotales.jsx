@@ -1,9 +1,9 @@
 /**
- * Reportes > Ventas totales: lo que vendio el negocio entero (Bre-B + tarjeta
+ * Reportes > Ventas totales: lo que vendio el negocio entero (Bre-B + datafono
  * + efectivo), los egresos y el neto, por dia o por rango.
  *
- * Los dias sin cierre cuentan Bre-B y datafono, sin efectivo; la pantalla lo dice en vez de
- * esconderlo, porque un total que parece completo y no lo es engaña.
+ * Los dias sin cierre cuentan Bre-B y datafono, sin efectivo; la pantalla lo
+ * dice en vez de esconderlo, porque un total que parece completo y no lo es engaña.
  */
 
 import { useMemo, useState } from "react";
@@ -11,20 +11,25 @@ import { createPortal } from "react-dom";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 
 import { useApp } from "../../App.jsx";
+import { useMedia } from "../../hooks/useBreakpoint.js";
 import { useDescarga } from "../../hooks/useDescarga.js";
 import { mensajeDeError, pedir, query } from "../../lib/api.js";
+import { unir } from "../../lib/clases.js";
 import { sumarDias } from "../../lib/fechas.js";
-import { diaConNumero, diaCorto, diaMes, pesos, plural, porcentaje } from "../../lib/format.js";
+import { delPeriodo, diaConNumero, pesos, plural, porcentaje } from "../../lib/format.js";
 import { BarraApilada, ListaReparto } from "../Reparto.jsx";
-import { Aviso, BotonIcono, Button, Card, CabeceraCard, CargandoCard, Chip, HeroCard, Punto, Segmented } from "../ui/index.jsx";
+import {
+  Aviso, BotonIcono, Button, Card, CabeceraCard, CargandoCard, HeroCard, RangoFechas, Segmented,
+} from "../ui/index.jsx";
 import { Iconos } from "../ui/Iconos.jsx";
-import { EstadoDia, porCerrar } from "./EstadoDia.jsx";
+import { Dias } from "./Dias.jsx";
+import { porCerrar } from "./EstadoDia.jsx";
 
 const RANGOS = [
   { valor: "hoy", etiqueta: "Hoy" },
   { valor: "7d", etiqueta: "7 días" },
   { valor: "30d", etiqueta: "30 días" },
-  { valor: "personalizado", etiqueta: "Personalizado" },
+  { valor: "fechas", etiqueta: "Fechas" },
 ];
 // Cuantos dias hacia atras se pueden consultar (v1). El servidor tiene el
 // mismo tope en VENTAS_MAX_DIAS y manda el suyo en la respuesta.
@@ -36,14 +41,62 @@ function ventana(rango, fechas, hoy, minimo) {
   if (rango === "30d") return { desde: sumarDias(hoy, -29), hasta: hoy };
   let { desde, hasta } = fechas;
   if (hasta > hoy) hasta = hoy;
+  if (hasta < minimo) hasta = minimo;
   if (desde < minimo) desde = minimo;
   if (desde > hasta) desde = hasta;
   return { desde, hasta };
 }
 
+/** Lo que se vendio, lo que se pago y lo que quedo: la misma cuenta del cuadre de un dia. */
+function Total({ d, hoy, conDias }) {
+  const { ventas, egresos, neto } = d.totales;
+  const soloHoy = d.desde === hoy;
+  const nota = soloHoy
+    ? d.filas[0].efectivo === null && "Falta el efectivo: entra al hacer el cierre."
+    : conDias && plural(d.dias, "día", "días");
+  return (
+    <HeroCard className="ventas-total" aria-labelledby="ventas-t">
+      <div className="ventas-total-cifra">
+        <h2 id="ventas-t" className="hero-etiqueta">Ventas {delPeriodo(d.desde, d.hasta, hoy)}</h2>
+        <p className="ventas-total-valor num">{pesos(ventas)}</p>
+        {nota && <p className="ventas-total-nota">{nota}</p>}
+      </div>
+      <dl className="ventas-cuenta num">
+        <div>
+          <dt>Egresos{egresos > 0 && ventas > 0 && <span className="ventas-total-nota">{porcentaje(egresos / ventas)} de las ventas</span>}</dt>
+          <dd>{pesos(-egresos)}</dd>
+        </div>
+        <div className="ventas-neto">
+          <dt>Neto</dt>
+          <dd>{pesos(neto)}</dd>
+        </div>
+      </dl>
+    </HeroCard>
+  );
+}
+
+function Medios({ totales: t, filas }) {
+  // Sin ningun cierre, el efectivo no es cero: es que nadie lo ha contado.
+  const contado = filas.some((dia) => dia.efectivo !== null);
+  const medios = [
+    { clave: "breb", label: "Bre-B (QR)", total: t.breb, color: "var(--b-breb)" },
+    { clave: "tarjeta", label: "Datáfono", total: t.tarjeta, color: "var(--m-tarjeta)" },
+    { clave: "efectivo", label: "Efectivo", total: contado ? t.efectivo : null, color: "var(--m-efectivo)" },
+  ];
+  return (
+    <Card className="reparto" aria-labelledby="medios-t">
+      <CabeceraCard id="medios-t" titulo="Por medio de pago" />
+      <BarraApilada partes={medios} total={t.ventas} />
+      <ListaReparto partes={medios} total={t.ventas} mostrarCantidad={false} />
+    </Card>
+  );
+}
+
 export default function VentasTotales() {
   const { tamano, ahora, slotSuperior } = useApp();
   const movil = tamano === "movil";
+  // En un monitor las ocho columnas caben al lado del total; en lo demas, una lista.
+  const enTabla = useMedia("(min-width: 1700px)");
   const hoy = ahora.fecha;
   const minimo = sumarDias(hoy, -(MAX_DIAS - 1));
 
@@ -58,217 +111,65 @@ export default function VentasTotales() {
     placeholderData: keepPreviousData,
   });
   const d = consulta.data;
+  const vieja = consulta.isPlaceholderData && "vieja";
+  const abiertos = d ? d.filas.filter(porCerrar) : [];
 
-  const pdf = () => bajar(`/api/reportes/pdf${query({ desde, hasta, tipo: "ventas" })}`, "ventas.pdf");
-
-  const selectorFechas = rango === "personalizado" && (
-    <div className="fechas">
-      <label>
-        Desde
-        <input type="date" className="campo-fecha" value={desde} min={minimo} max={hoy}
-          onChange={(e) => e.target.value && setFechas((f) => ({ ...f, desde: e.target.value }))} />
-      </label>
-      <label>
-        Hasta
-        <input type="date" className="campo-fecha" value={hasta} min={minimo} max={hoy}
-          onChange={(e) => e.target.value && setFechas((f) => ({ ...f, hasta: e.target.value }))} />
-      </label>
-    </div>
-  );
-
-  const iconoPdf = movil && slotSuperior && createPortal(
-    <BotonIcono etiqueta="Descargar PDF" className="btn-icono-plano" onClick={pdf} ocupado={descargando} disabled={!d}>
-      <Iconos.Descargar tam={22} />
-    </BotonIcono>,
-    slotSuperior
-  );
-
-  const controles = movil ? (
-    <>
-      <div className="chips desliza" role="group" aria-label="Periodo">
-        {RANGOS.map((r) => (
-          <Chip key={r.valor} activo={rango === r.valor} onClick={() => setRango(r.valor)}>{r.etiqueta}</Chip>
-        ))}
-      </div>
-      {selectorFechas}
-    </>
-  ) : (
-    <div className="ventas-controles">
-      <div className="ventas-controles-izq">
-        <Segmented opciones={RANGOS} valor={rango} onCambio={setRango} etiqueta="Periodo" />
-        {selectorFechas}
-      </div>
-      <Button variante="secundario" icono={<Iconos.Descargar />} onClick={pdf} ocupado={descargando} disabled={!d}>Descargar PDF</Button>
-    </div>
-  );
-
-  if (!d) {
-    return (
-      <>
-        {iconoPdf}
-        {controles}
-        {consulta.isError ? (
-          <Aviso tono="error" role="alert" titulo={mensajeDeError(consulta.error)}
-            accion={<Button variante="secundario" onClick={() => consulta.refetch()}>Intentar de nuevo</Button>} />
-        ) : (
-          <>
-            <div className="fila">
-              <CargandoCard hero etiqueta="Cargando las ventas" style={{ "--crece": 1.4, "--base": "260px" }} />
-              <CargandoCard forma="dato" style={{ "--base": "200px" }} />
-              <CargandoCard forma="dato" style={{ "--base": "200px" }} />
-            </div>
-            <CargandoCard forma="lista" filas={7} />
-          </>
-        )}
-      </>
-    );
-  }
-
-  const t = d.totales;
-  const etiquetaRango = rango === "hoy" ? "hoy" : d.desde === d.hasta ? diaMes(d.desde) : `${diaMes(d.desde)} – ${diaMes(d.hasta)}`;
-  const medios = [
-    { clave: "breb", label: "Bre-B (QR)", total: t.breb, color: "var(--b-breb)" },
-    { clave: "tarjeta", label: "Datáfono", total: t.tarjeta, color: "var(--m-tarjeta)" },
-    { clave: "efectivo", label: "Efectivo", total: t.efectivo, color: "var(--m-efectivo)" },
-  ];
-  const notaEgresos = t.egresos ? `${porcentaje(t.ventas ? t.egresos / t.ventas : 0)} de las ventas` : "Sin egresos";
-  const raya = "—";
-
-  const abiertos = d.filas.filter(porCerrar);
-  const avisoFaltantes = abiertos.length > 0 && (
-    <Aviso tono="warn"
-      accion={<a className="btn btn-secundario" href={`#/reportes/cierre/${abiertos[0].fecha}`}>Cerrar el {diaConNumero(abiertos[0].fecha)}</a>}>
-      {plural(abiertos.length, "día sin cierre", "días sin cierre")}: a estos totales les falta el efectivo.
-    </Aviso>
-  );
-
-  if (movil) {
-    return (
-      <>
-        {iconoPdf}
-        {controles}
-        <HeroCard className="ventas-total" aria-label="Ventas totales">
-          <span className="hero-etiqueta">Ventas totales · {etiquetaRango}</span>
-          <span className="ventas-total-valor num">{pesos(t.ventas)}</span>
-          <span className="ventas-total-nota">{plural(d.dias, "día", "días")}</span>
-        </HeroCard>
-        <div className="ventas-kpis">
-          <Card as="div" className="ventas-kpi">
-            <span className="kpi-etiqueta">Egresos</span>
-            <span className="ventas-kpi-valor num">{pesos(t.egresos)}</span>
-            <span className="kpi-nota">{notaEgresos}</span>
-          </Card>
-          <Card as="div" className="ventas-kpi">
-            <span className="kpi-etiqueta">Neto</span>
-            <span className="ventas-kpi-valor neto num">{pesos(t.neto)}</span>
-            <span className="kpi-nota">Ventas − egresos</span>
-          </Card>
-        </div>
-        {avisoFaltantes}
-        <Card className="reparto" aria-labelledby="medios-t">
-          <CabeceraCard id="medios-t" nivel={3} titulo="Por medio de pago" />
-          <BarraApilada partes={medios} total={t.ventas} />
-          <ListaReparto partes={medios} total={t.ventas} mostrarCantidad={false} />
-        </Card>
-        <Card className="por-dia-lista" aria-labelledby="dia-t">
-          <CabeceraCard id="dia-t" nivel={3} titulo="Por día" />
-          <ul>
-            {d.filas.map((f) => (
-              <li key={f.fecha} className="por-dia-item">
-                <div className="por-dia-item-arriba">
-                  <a className="por-dia-item-dia" href={`#/reportes/cierre/${f.fecha}`}>
-                    {diaCorto(f.fecha)}
-                  </a>
-                  {!porCerrar(f) && <EstadoDia dia={f} />}
-                  <span className="fila-dia-neto"><span>Neto</span><strong className="num">{pesos(f.neto)}</strong></span>
-                </div>
-                <dl className="por-dia-item-detalle num">
-                  <div><dt>Bre-B</dt><dd>{pesos(f.breb)}</dd></div>
-                  <div><dt>Datáfono</dt><dd>{f.tarjeta === null ? raya : pesos(f.tarjeta)}</dd></div>
-                  <div><dt>Efectivo</dt><dd>{f.efectivo === null ? raya : pesos(f.efectivo)}</dd></div>
-                  <div><dt>Egresos</dt><dd>{f.egresos ? pesos(f.egresos) : raya}</dd></div>
-                </dl>
-                {porCerrar(f) && <EstadoDia dia={f} />}
-              </li>
-            ))}
-          </ul>
-        </Card>
-      </>
-    );
-  }
+  const pdf = {
+    onClick: () => bajar(`/api/reportes/pdf${query({ desde, hasta, tipo: "ventas" })}`, "ventas.pdf"),
+    ocupado: descargando,
+    disabled: !d,
+  };
 
   return (
-    <>
-      {controles}
-      <section className="fila fila-estirada" aria-label="Totales">
-        <HeroCard as="div" className="ventas-total" style={{ "--crece": 1.4, "--base": "260px" }}>
-          <span className="hero-etiqueta">Ventas totales · {etiquetaRango}</span>
-          <span className="ventas-total-valor num">{pesos(t.ventas)}</span>
-          <span className="ventas-total-nota">{plural(d.dias, "día", "días")}</span>
-        </HeroCard>
-        <Card as="div" className="ventas-kpi" style={{ "--base": "200px" }}>
-          <span className="kpi-etiqueta">Egresos</span>
-          <span className="ventas-kpi-valor num">{pesos(t.egresos)}</span>
-          <span className="kpi-nota">{notaEgresos}</span>
-        </Card>
-        <Card as="div" className="ventas-kpi" style={{ "--base": "200px" }}>
-          <span className="kpi-etiqueta">Neto</span>
-          <span className="ventas-kpi-valor neto num">{pesos(t.neto)}</span>
-          <span className="kpi-nota">Ventas − egresos</span>
-        </Card>
-      </section>
+    <div className="ventas">
+      {movil && slotSuperior && createPortal(
+        <BotonIcono etiqueta="Descargar PDF" className="btn-icono-plano" {...pdf}><Iconos.Descargar tam={22} /></BotonIcono>,
+        slotSuperior
+      )}
 
-      {avisoFaltantes}
+      <div className="ventas-controles">
+        <Segmented opciones={RANGOS} valor={rango} onCambio={setRango} etiqueta="Periodo" ancho={movil} />
+        {rango === "fechas" && (
+          <RangoFechas desde={desde} hasta={hasta} min={minimo} max={hoy}
+            alCambiar={(parte) => setFechas((f) => ({ ...f, ...parte }))}
+            nota={fechas.desde < minimo && `Se ven hasta ${MAX_DIAS} días atrás.`} />
+        )}
+        {!movil && <Button variante="secundario" icono={<Iconos.Descargar />} {...pdf}>Descargar PDF</Button>}
+      </div>
 
-      <Card className="reparto" aria-labelledby="medios-t">
-        <CabeceraCard id="medios-t" nivel={3} titulo="Por medio de pago" />
-        <BarraApilada partes={medios} total={t.ventas} alto={14} />
-        <div className="medios-columnas">
-          {medios.map((m) => (
-            <div key={m.clave} className="medio-col">
-              <span className="medio-col-nombre"><Punto color={m.color} />{m.label}</span>
-              <span className="medio-col-total num">{pesos(m.total)}</span>
-              <span className="medio-col-pct">{porcentaje(t.ventas ? m.total / t.ventas : 0)} de las ventas</span>
+      {d && (
+        <>
+          <div className={unir("ventas-lado", vieja)}>
+            <div className="ventas-resumen">
+              <Total d={d} hoy={hoy} conDias={rango === "fechas"} />
+              {abiertos.length > 0 && (
+                <Aviso tono="warn"
+                  accion={<a className="btn btn-secundario" href={`#/reportes/cierre/${abiertos[0].fecha}`}>Cerrar el {diaConNumero(abiertos[0].fecha)}</a>}>
+                  {plural(abiertos.length, "día sin cierre", "días sin cierre")}: a estos totales les falta el efectivo.
+                </Aviso>
+              )}
             </div>
-          ))}
-        </div>
-      </Card>
-
-      <Card className="por-dia-card" aria-labelledby="dia-t">
-        <CabeceraCard id="dia-t" nivel={3} titulo="Por día" />
-        <div className="tabla-sticky" tabIndex={0} aria-label="Tabla de ventas por día">
-          <table className="tabla">
-            <thead>
-              <tr>
-                <th scope="col">Día</th>
-                <th scope="col" className="der">Bre-B</th>
-                <th scope="col" className="der">Datáfono</th>
-                <th scope="col" className="der">Efectivo</th>
-                <th scope="col" className="der">Ventas</th>
-                <th scope="col" className="der">Egresos</th>
-                <th scope="col" className="der">Neto</th>
-                <th scope="col" className="der">Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {d.filas.map((f) => (
-                <tr key={f.fecha}>
-                  <td className="celda-dia">
-                    <a className="tabla-enlace" href={`#/reportes/cierre/${f.fecha}`}>{diaCorto(f.fecha)}</a>
-                  </td>
-                  <td className="der num">{pesos(f.breb)}</td>
-                  <td className="der num">{f.tarjeta === null ? raya : pesos(f.tarjeta)}</td>
-                  <td className="der num">{f.efectivo === null ? raya : pesos(f.efectivo)}</td>
-                  <td className="der num" style={{ fontWeight: 700 }}>{pesos(f.ventas)}</td>
-                  <td className="der tenue num">{f.egresos ? pesos(f.egresos) : raya}</td>
-                  <td className="der fuerte num">{pesos(f.neto)}</td>
-                  <td className="der"><EstadoDia dia={f} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
-    </>
+            <Medios totales={d.totales} filas={d.filas} />
+          </div>
+          <Card className={unir("dias-card", vieja)} aria-labelledby="dia-t">
+            <CabeceraCard id="dia-t" titulo="Por día" />
+            <Dias filas={d.filas} enTabla={enTabla} medios />
+          </Card>
+        </>
+      )}
+      {!d && consulta.isError && (
+        <Aviso tono="error" role="alert" className="ventas-error" titulo={mensajeDeError(consulta.error)}
+          accion={<Button variante="secundario" onClick={() => consulta.refetch()}>Intentar de nuevo</Button>} />
+      )}
+      {!d && !consulta.isError && (
+        <>
+          <div className="ventas-lado">
+            <CargandoCard hero etiqueta="Cargando las ventas" className="ventas-resumen" />
+            <CargandoCard forma="lista" filas={3} />
+          </div>
+          <CargandoCard forma="lista" filas={7} className="dias-card" />
+        </>
+      )}
+    </div>
   );
 }

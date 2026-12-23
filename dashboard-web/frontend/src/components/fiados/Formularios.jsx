@@ -11,7 +11,7 @@ import { useId, useMemo, useRef, useState } from "react";
 
 import { mensajeDeGuardado } from "../../lib/api.js";
 import { useAnotarMovimiento, useAnularMovimiento, useEditarDeudor } from "../../lib/consultas.js";
-import { MEDIOS_ABONO, NOMBRE_ABONO, clave, fechaBreve, telefonoBonito } from "../../lib/fiados.js";
+import { MEDIOS_ABONO, NOMBRE_ABONO, clave, fechaBreve, telefonoBonito, telefonoValido } from "../../lib/fiados.js";
 import { pesos } from "../../lib/format.js";
 import {
   BotonGuardar, BottomSheet, Button, CampoFecha, CampoTexto, Formulario, MensajeError, MoneyInput, Pill, Segmented,
@@ -19,12 +19,7 @@ import {
 } from "../ui/index.jsx";
 import { Iconos } from "../ui/Iconos.jsx";
 
-/** Un celular colombiano o un fijo: 7 a 10 digitos. Vacio tambien vale. */
-function telefonoValido(texto) {
-  let digitos = texto.replace(/\D/g, "");
-  if (digitos.length === 12 && digitos.startsWith("57")) digitos = digitos.slice(2);
-  return digitos.length === 0 || (digitos.length >= 7 && digitos.length <= 10);
-}
+const TELEFONO_MALO = "Revisa el número: un celular tiene 10 dígitos y un fijo, 7.";
 
 /**
  * Lo comun a las cuatro hojas: lo que no es culpa de un campo sale encima de
@@ -86,7 +81,7 @@ function FormularioFiado({ deudor, deudores, hoy, alGuardar }) {
   const guardar = () => {
     const persona = elegido || exacto;
     if (!persona && q.length < 2) return error.marcar(campos.nombre, "Escribe a quién le fías.");
-    if (!persona && !telefonoValido(telefono)) return error.marcar(campos.telefono, "El celular debe tener 10 dígitos.");
+    if (!persona && !telefonoValido(telefono)) return error.marcar(campos.telefono, TELEFONO_MALO);
     if (!productos.trim()) return error.marcar(campos.productos, "Escribe qué se llevó.");
     if (!monto) return error.marcar(campos.monto, "Escribe cuánto vale lo que se llevó.");
     return anotar.mutate(
@@ -344,7 +339,7 @@ function FormularioDeudor({ deudor, alGuardar }) {
 
   const guardar = () => {
     if (nombre.trim().length < 2) return error.marcar(`${id}-n`, "Escribe el nombre de la persona.");
-    if (!telefonoValido(telefono)) return error.marcar(`${id}-t`, "El celular debe tener 10 dígitos.");
+    if (!telefonoValido(telefono)) return error.marcar(`${id}-t`, TELEFONO_MALO);
     return editar.mutate(
       { id: deudor.id, nombre: nombre.trim(), telefono: telefono.trim() || null, notas: notas.trim() || null },
       {

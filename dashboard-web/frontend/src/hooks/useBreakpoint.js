@@ -32,7 +32,7 @@ export function useBreakpoint() {
 }
 
 /** Si la pantalla cumple una condicion de CSS; se entera sola si cambia. */
-function useMedia(condicion) {
+export function useMedia(condicion) {
   const suscribir = useCallback((avisar) => {
     const media = window.matchMedia(condicion);
     media.addEventListener("change", avisar);

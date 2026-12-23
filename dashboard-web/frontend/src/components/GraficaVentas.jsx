@@ -22,16 +22,16 @@ import { pedir, query } from "../lib/api.js";
 import { diasEntre, sumarDias } from "../lib/fechas.js";
 import { unir } from "../lib/clases.js";
 import {
-  comparar, diaMes, diaSemana, diaSemanaCorto, mesCorto, pesos, pesosCortos, plural,
+  comparar, delPeriodo, diaMes, diaSemana, diaSemanaCorto, mesCorto, pesos, pesosCortos, plural,
 } from "../lib/format.js";
-import { BotonIcono, Card, Dialogo, Segmented, Skeleton } from "./ui/index.jsx";
+import { BotonIcono, Card, Dialogo, RangoFechas, Segmented, Skeleton } from "./ui/index.jsx";
 import { Iconos } from "./ui/Iconos.jsx";
 
 const RANGOS = [
   { valor: "hoy", etiqueta: "Hoy" },
   { valor: "7d", etiqueta: "7 días" },
   { valor: "30d", etiqueta: "30 días" },
-  { valor: "personalizado", etiqueta: "Personalizado" },
+  { valor: "personalizado", etiqueta: "Fechas" },
 ];
 const MAX_DIAS = 90;
 
@@ -40,9 +40,7 @@ function titulo(datos, rango) {
   if (rango === "7d") return "Ventas de los últimos 7 días";
   if (rango === "30d") return "Ventas de los últimos 30 días";
   if (!datos) return "Ventas";
-  return datos.desde === datos.hasta
-    ? `Ventas del ${diaMes(datos.desde)}`
-    : `Ventas del ${diaMes(datos.desde)} al ${diaMes(datos.hasta)}`;
+  return `Ventas ${delPeriodo(datos.desde, datos.hasta)}`;
 }
 
 function etiquetaPunto(p, unidad) {
@@ -236,35 +234,16 @@ export default function GraficaVentas() {
   const seleccion = movil ? (activo ?? (puntos.length ? puntos.length - 1 : null)) : activo;
 
   const selectorFechas = personalizado ? (
-    <div className="fechas">
-      <label>
-        Desde
-        <input
-          type="date"
-          className="campo-fecha"
-          value={fechas.desde}
-          max={hoy}
-          onChange={(e) => e.target.value && setFechas((f) => ({ ...f, desde: e.target.value }))}
-        />
-      </label>
-      <label>
-        Hasta
-        <input
-          type="date"
-          className="campo-fecha"
-          value={fechas.hasta}
-          max={hoy}
-          onChange={(e) => e.target.value && setFechas((f) => ({ ...f, hasta: e.target.value }))}
-        />
-      </label>
-      {(recorte.recortado || datos?.recortado) && (
-        <span className="fechas-nota" role="status">Máximo 90 días por consulta.</span>
-      )}
-    </div>
+    <RangoFechas
+      {...fechas}
+      max={hoy}
+      alCambiar={(parte) => setFechas((f) => ({ ...f, ...parte }))}
+      nota={(recorte.recortado || datos?.recortado) && "Se muestran 90 días, el máximo de una vez."}
+    />
   ) : null;
 
   // Lo que no es grafica dentro del dialogo (titulo, cifras, eje, pie y
-  // margenes) mide unos 470 px; con las fechas de "Personalizado", unos 60 mas.
+  // margenes) mide unos 470 px; al escoger las fechas, unos 60 mas.
   const altoMaxGrande = altoVentana - 470 - (personalizado ? 60 : 0);
 
   const cuerpo = (lugar, activoLocal, setActivoLocal) => {

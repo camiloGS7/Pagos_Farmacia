@@ -10,6 +10,7 @@
 import { QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 import { pedir, query } from "./api.js";
+import { conCambios, losDe } from "./configuracion.js";
 import { sumarDias } from "./fechas.js";
 
 export const clienteConsultas = new QueryClient({
@@ -81,29 +82,27 @@ export function useConfiguracion() {
   });
 }
 
-export function useGuardarConfiguracion() {
+/**
+ * `alInstante`: el cambio se pinta antes de que conteste el servidor (un interruptor
+ * que tarda un segundo en moverse parece dañado) y se deshace si falla. Lo que
+ * se escribe y se guarda con un boton espera la respuesta: asi no se pierde.
+ */
+export function useGuardarConfiguracion({ alInstante = true } = {}) {
   const cliente = useQueryClient();
   return useMutation({
     mutationFn: (cambios) => pedir("/api/configuracion", { metodo: "PUT", cuerpo: cambios }),
-    // Se pinta el cambio antes de que conteste el servidor (un switch que
-    // tarda un segundo en moverse parece roto) y se deshace si falla.
     onMutate: async (cambios) => {
       await cliente.cancelQueries({ queryKey: ["configuracion"] });
       const anterior = cliente.getQueryData(["configuracion"]);
-      if (anterior) {
-        cliente.setQueryData(["configuracion"], {
-          ...anterior,
-          ...cambios,
-          avisos: { ...anterior.avisos, ...(cambios.avisos || {}) },
-        });
-      }
+      if (anterior && alInstante) cliente.setQueryData(["configuracion"], conCambios(anterior, cambios));
       return { anterior };
     },
-    onError: (_error, _cambios, contexto) => {
-      if (contexto?.anterior) cliente.setQueryData(["configuracion"], contexto.anterior);
+    onError: (_error, cambios, contexto) => {
+      if (contexto?.anterior) cliente.setQueryData(["configuracion"], (actual) => conCambios(actual, losDe(contexto.anterior, cambios)));
+      cliente.invalidateQueries({ queryKey: ["configuracion"] });
     },
-    onSuccess: (datos) => {
-      cliente.setQueryData(["configuracion"], datos);
+    onSuccess: (datos, cambios) => {
+      cliente.setQueryData(["configuracion"], (actual) => (actual ? conCambios(actual, losDe(datos, cambios)) : datos));
       cliente.invalidateQueries({ queryKey: ["resumen"] });
     },
   });

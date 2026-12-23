@@ -25,6 +25,13 @@ export function telefonoBonito(t) {
   return t.length === 10 ? `${t.slice(0, 3)} ${t.slice(3, 6)} ${t.slice(6)}` : t;
 }
 
+/** Un celular tiene 10 digitos y un fijo, 7. Vacio tambien vale: es opcional. */
+export function telefonoValido(texto) {
+  let digitos = texto.replace(/\D/g, "");
+  if (digitos.length === 12 && digitos.startsWith("57")) digitos = digitos.slice(2);
+  return [0, 7, 10].includes(digitos.length);
+}
+
 /** "2026-10-21" -> "21 oct"; si es de otro año, "21 oct 2025". */
 export function fechaBreve(iso, hoy) {
   if (!iso) return "";

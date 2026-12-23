@@ -15,7 +15,7 @@ function Renglon({ color, nombre, nota, resalta, children }) {
       <Punto color={color} cuadrado />
       <div className="ingreso-textos">
         <span className="ingreso-nombre">{nombre}</span>
-        <span className={"ingreso-nota" + (resalta ? " nota-aviso" : "")}>{nota}</span>
+        {nota && <span className={"ingreso-nota" + (resalta ? " nota-aviso" : "")}>{nota}</span>}
       </div>
       {children}
     </div>
@@ -29,20 +29,24 @@ function Efectivo({ estado, dispatch, datos, editable, calc, movil }) {
     valor: estado[nombre],
     onCambio: (valor) => dispatch({ tipo: "campo", campo: nombre, valor }),
   });
+  // Mientras se llena, como sale la cuenta; ya guardado, con que numeros salio.
+  const cuenta = !editable && (
+    <>
+      <span>Contado {pesos(estado.contado)}</span> <span>− base {pesos(estado.base)}</span>
+      {calc.egresosEfectivo > 0 && <> <span>+ egresos en efectivo {pesos(calc.egresosEfectivo)}</span></>}
+    </>
+  );
   return (
     <div className="ingreso">
-      <Renglon color="var(--m-efectivo)" nombre="Efectivo" nota={movil ? "Contado − base + egresos en efectivo" : "Contado − base + egresos pagados en efectivo"}>
+      <Renglon color="var(--m-efectivo)" nombre="Efectivo" nota={editable ? `Contado − base + egresos ${movil ? "" : "pagados "}en efectivo` : !movil && cuenta}>
         <span className="ingreso-monto num">{pesos(calc.ventaEfectivo)}</span>
       </Renglon>
-      {editable ? (
+      {movil && cuenta && <span className="ingreso-detalle num">{cuenta}</span>}
+      {editable && (
         <div className="ingreso-campos">
           <MoneyInput etiqueta={movil ? "Base al abrir" : "Base de caja al abrir"} {...campo("base")} />
           <MoneyInput etiqueta={movil ? "Contado al cerrar" : "Efectivo contado al cerrar"} {...campo("contado")} />
         </div>
-      ) : (
-        <span className="ingreso-detalle num">
-          Base {pesos(estado.base)} · Contado {pesos(estado.contado)} · Egresos en efectivo {pesos(calc.egresosEfectivo)}
-        </span>
       )}
       {datos.fiados?.abonosEfectivo > 0 && (
         <span className="ingreso-detalle num">Incluye {pesos(datos.fiados.abonosEfectivo)} de abonos de fiados en efectivo.</span>
@@ -66,8 +70,8 @@ function Datafono({ estado, dispatch, datos, editable, movil }) {
   const valor = tarjetaDe(estado, datos);
 
   let nota;
-  if (manual) nota = bold.hayDatos ? `Corregida a mano · Bold registró ${pesos(bold.total)}` : "Escrita a mano";
-  else if (bold.hayDatos) nota = `${plural(bold.cantidad, "venta", "ventas")} · tarjeta y QR de Bold`;
+  if (manual) nota = bold.hayDatos ? `Corregida a mano. Bold registró ${pesos(bold.total)}` : "Escrita a mano";
+  else if (bold.hayDatos) nota = `${plural(bold.cantidad, "venta", "ventas")} en Bold${movil ? "" : ", con tarjeta o QR"}`;
   else nota = editable ? "Aún no llegan ventas del datáfono" : "Sin ventas del datáfono";
 
   const campo = editable && manual && (

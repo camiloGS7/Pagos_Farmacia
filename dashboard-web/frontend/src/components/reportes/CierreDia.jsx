@@ -24,7 +24,7 @@ import { calcularCierre } from "../../lib/cierre.js";
 import { aBorrador, cuerpo, desdeServidor, enReposo, hayCambios, reductor, tarjetaDe, versionDe } from "../../lib/estadoCierre.js";
 import { useCierresRecientes } from "../../lib/consultas.js";
 import { ahoraBogota, sumarDias } from "../../lib/fechas.js";
-import { conArticulo, diaConNumero, diaMedio, diaMes, fechaLarga, hora12, pesos, plural } from "../../lib/format.js";
+import { conArticulo, diaConNumero, diaMedio, diaMes, fechaLarga, hora12, pesos, plural, porMedio } from "../../lib/format.js";
 import { revisarCierre } from "../../lib/revisionCierre.js";
 import { navegar } from "../../lib/ruta.js";
 import { Aviso, BotonIcono, Button, Card, CargandoCard, Pill } from "../ui/index.jsx";
@@ -58,14 +58,14 @@ function cuandoFue(instante, hoy) {
  */
 function FiadosDelDia({ fiados }) {
   if (!fiados || (!fiados.fiado && !fiados.abonos)) return null;
-  const abonado = fiados.abonosEfectivo + fiados.abonosTransferencia;
+  const { abonosEfectivo: efectivo, abonosTransferencia: transferencia } = fiados;
   return (
     <Card className="fiados-dia" aria-labelledby="fiados-dia-t">
       <div className="fiados-dia-textos">
         <h3 id="fiados-dia-t" className="card-titulo">Fiados de este día</h3>
         {fiados.abonos > 0 && (
           <p className="fiados-dia-linea num">
-            Te abonaron <strong>{pesos(abonado)}</strong> · Efectivo {pesos(fiados.abonosEfectivo)} · Transferencia {pesos(fiados.abonosTransferencia)}
+            Te abonaron <strong>{pesos(efectivo + transferencia)}</strong>{efectivo && transferencia ? ": " : " "}{porMedio(efectivo, transferencia)}.
           </p>
         )}
         {fiados.fiado > 0 && (
@@ -199,9 +199,12 @@ function Dia({ fecha, hoy, movil, slotEstado, irAVentas }) {
       );
     }
     return (
-      <div className="fila">
-        <CargandoCard forma="campos" filas={4} etiqueta="Cargando el cierre" style={{ "--crece": 3, "--base": "520px" }} />
-        <CargandoCard forma="lista" filas={4} hero style={{ "--crece": 2, "--base": "320px" }} />
+      <div className="cierre">
+        <div className="cierre-columna">
+          <CargandoCard forma="campos" filas={4} etiqueta="Cargando el cierre" />
+          <CargandoCard forma="lista" filas={1} className="cierre-salidas" />
+        </div>
+        <CargandoCard forma="lista" filas={4} hero className="cuadre" />
       </div>
     );
   }
@@ -275,7 +278,7 @@ function Dia({ fecha, hoy, movil, slotEstado, irAVentas }) {
   const ayer = fecha === hoy && dias.find((d) => d.fecha === sumarDias(hoy, -1) && porCerrar(d));
 
   const cuadre = (
-    <Cuadre ref={cuadreRef} c={c} calc={calc} breb={breb} tarjeta={tarjetaDe(estado, datos)} contado={estado.contado || 0} pegado={!movil}>
+    <Cuadre ref={cuadreRef} c={c} calc={calc} breb={breb} tarjeta={tarjetaDe(estado, datos)} contado={estado.contado || 0}>
       {!movil && <AccionesCuadre c={c} />}
     </Cuadre>
   );
@@ -326,13 +329,14 @@ function Dia({ fecha, hoy, movil, slotEstado, irAVentas }) {
         {/* Mientras se guarda no se puede escribir: lo que se ve es lo que queda. */}
         <div className="cierre-columna" inert={guardando ? "" : undefined}>
           <Ingresos estado={estado} dispatch={dispatch} datos={datos} editable={editable} calc={calc} breb={breb} movil={movil} />
-          <Egresos estado={estado} dispatch={dispatch} editable={editable} calc={calc} movil={movil} alQuitar={quitarEgreso} />
-          <FiadosDelDia fiados={datos.fiados} />
+          <div className="cierre-salidas">
+            <Egresos estado={estado} dispatch={dispatch} editable={editable} calc={calc} movil={movil} alQuitar={quitarEgreso} />
+            <FiadosDelDia fiados={datos.fiados} />
+          </div>
         </div>
         {cuadre}
+        <Anteriores consulta={recientes} movil={movil} irAVentas={irAVentas} />
       </div>
-
-      <Anteriores consulta={recientes} movil={movil} irAVentas={irAVentas} />
 
       <PreguntaRevision
         revision={revision}

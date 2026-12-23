@@ -14,7 +14,7 @@ import { useApp } from "../App.jsx";
 import { HojaPago, PanelPago } from "../components/DetallePago.jsx";
 import { FilaPago } from "../components/FilaPago.jsx";
 import { BotonTema } from "../components/Navegacion.jsx";
-import { Aviso, Button, Card, CampoBusqueda, CargandoCard, Chip, MensajeError, Punto, Segmented, Skeleton } from "../components/ui/index.jsx";
+import { Aviso, Button, Card, CampoBusqueda, CargandoCard, Chip, MensajeError, Punto, RangoFechas, Segmented, Skeleton } from "../components/ui/index.jsx";
 import { Iconos } from "../components/ui/Iconos.jsx";
 import { useDescarga } from "../hooks/useDescarga.js";
 import { mensajeDeError, pedir, query } from "../lib/api.js";
@@ -192,7 +192,7 @@ export default function Pagos() {
   const buscar = filtrando(setTexto);
   const cambiarPeriodo = filtrando(setPeriodo);
   const elegirBanco = filtrando(setBancoElegido);
-  const cambiarFecha = (cual) => (e) => e.target.value && filtrando(setFechas)((f) => ({ ...f, [cual]: e.target.value }));
+  const cambiarFechas = filtrando((parte) => setFechas((f) => ({ ...f, ...parte })));
   const quitarFiltros = () => { buscar(""); elegirBanco(null); };
 
   // El banco elegido sigue a la vista aunque en este periodo no tenga pagos: si no,
@@ -222,22 +222,18 @@ export default function Pagos() {
           <CampoBusqueda id="buscar-pagos" etiqueta="Buscar pagos por nombre, monto o referencia" placeholder="Nombre, monto o referencia" valor={texto} onCambio={buscar} />
           <Segmented opciones={PERIODOS} valor={periodo} onCambio={cambiarPeriodo} etiqueta="Periodo" ancho />
           {periodo === "fechas" && (
-            <div className="fechas">
-              <label>Desde<input type="date" className="campo-fecha" value={fechas.desde} max={hoy} onChange={cambiarFecha("desde")} /></label>
-              <label>Hasta<input type="date" className="campo-fecha" value={fechas.hasta} max={hoy} onChange={cambiarFecha("hasta")} /></label>
-              {primera?.recortado && <span className="fechas-nota" role="status">Se muestran 90 días, el máximo de una vez.</span>}
-            </div>
+            <RangoFechas {...fechas} max={hoy} alCambiar={cambiarFechas} nota={primera?.recortado && "Se muestran 90 días, el máximo de una vez."} />
           )}
           {cargando && <div className="chips pagos-bancos">{[86, 110, 122, 98].map((w) => <Skeleton key={w} alto={40} ancho={w} radio={999} />)}</div>}
           {conElegido.length > 0 && (
             <div className="chips desliza pagos-bancos" role="group" aria-label="Banco">
-              <Chip variante="banco" activo={!bancoElegido} color="var(--b-otros)" onClick={() => elegirBanco(null)}>
+              <Chip activo={!bancoElegido} color="var(--b-otros)" onClick={() => elegirBanco(null)}>
                 Todos<span className="chip-cuenta num">{deTodos}</span>
               </Chip>
               {conElegido.map((b) => {
                 const activo = bancoElegido?.clave === b.clave;
                 return (
-                  <Chip key={b.clave} variante="banco" activo={activo} color={b.color} onClick={() => elegirBanco(activo ? null : b)}>
+                  <Chip key={b.clave} activo={activo} color={b.color} onClick={() => elegirBanco(activo ? null : b)}>
                     {b.label}<span className="chip-cuenta num">{b.pagos}</span>
                   </Chip>
                 );
@@ -250,7 +246,7 @@ export default function Pagos() {
           <Aviso tono="error" role="alert" className="pagos-error" titulo={mensajeDeError(consulta.error)}
             accion={<Button variante="secundario" onClick={() => consulta.refetch()}>Intentar de nuevo</Button>} />
         ) : (
-          <Card className={unir("pagos-lista", vieja && "pagos-vieja")} aria-label="Lista de pagos" aria-busy={cargando || vieja}>
+          <Card className={unir("pagos-lista", vieja && "vieja")} aria-label="Lista de pagos" aria-busy={cargando || vieja}>
             {cargando && <div className="pagos-carga">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} alto={20} />)}</div>}
             {pagos.length > 0 && (
               <>

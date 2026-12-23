@@ -10,7 +10,7 @@
 import { unir } from "../../lib/clases.js";
 
 export { BotonGuardar, BotonIcono, Button, Chip, Segmented, Switch } from "./Controles.jsx";
-export { CampoBusqueda, CampoFecha, CampoTexto, Formulario, MensajeError, MoneyInput, useErrorDeCampo } from "./Campos.jsx";
+export { CampoBusqueda, CampoFecha, CampoTexto, Formulario, MensajeError, MoneyInput, RangoFechas, useErrorDeCampo } from "./Campos.jsx";
 export { BottomSheet, Dialogo, Pregunta, useCerrarHoja } from "./Capas.jsx";
 
 /* ------------------------------------------------------------------ *

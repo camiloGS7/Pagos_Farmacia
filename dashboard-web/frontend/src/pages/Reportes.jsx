@@ -66,12 +66,7 @@ export default function Reportes() {
           </div>
         </header>
       )}
-      <div
-        role="tabpanel"
-        id={panel.controla}
-        aria-labelledby={panel.id}
-        style={{ display: "flex", flexDirection: "column", gap: movil ? 16 : 20 }}
-      >
+      <div role="tabpanel" id={panel.controla} aria-labelledby={panel.id} className="reportes-panel">
         {pestana === "cierre" ? (
           <CierreDia fecha={fecha} irAVentas={() => cambiar("ventas")} />
         ) : (

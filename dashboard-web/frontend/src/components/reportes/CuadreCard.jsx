@@ -14,9 +14,9 @@ import { pesos } from "../../lib/format.js";
 import { Button, HeroCard, MensajeError, Punto } from "../ui/index.jsx";
 import { Iconos } from "../ui/Iconos.jsx";
 
-export const Cuadre = forwardRef(function Cuadre({ c, calc, breb, tarjeta, contado, pegado, children }, ref) {
+export const Cuadre = forwardRef(function Cuadre({ c, calc, breb, tarjeta, contado, children }, ref) {
   return (
-    <HeroCard as="aside" className={unir("cuadre", pegado && "cuadre-pegado", c.recien && "cuadre-recien")} aria-labelledby="cuadre-t">
+    <HeroCard as="aside" className={unir("cuadre", c.recien && "cuadre-recien")} aria-labelledby="cuadre-t">
       <div className="cuadre-arriba" ref={ref}>
         <h3 id="cuadre-t" className="hero-etiqueta">Cuadre del día</h3>
         {c.modo === "guardado" && <span className="sello"><Iconos.Check tam={16} />Cerrado</span>}
@@ -28,7 +28,7 @@ export const Cuadre = forwardRef(function Cuadre({ c, calc, breb, tarjeta, conta
       </dl>
       <div className="cuadre-linea" />
       <div className="cuadre-fila"><span>Ventas del día</span><strong className="cuadre-ventas num">{pesos(calc.ventas)}</strong></div>
-      <div className="cuadre-fila"><span>Egresos</span><strong className="cuadre-egresos num">− {pesos(calc.egresosTotal)}</strong></div>
+      <div className="cuadre-fila"><span>Egresos</span><strong className="cuadre-egresos num">{pesos(-calc.egresosTotal)}</strong></div>
       <div className="cuadre-linea" />
       <div className="cuadre-neto">
         <span className="cuadre-neto-etiqueta">Neto del día</span>
@@ -68,19 +68,20 @@ export function AccionesCuadre({ c }) {
 
 /**
  * La barra fija de abajo en el celular. Siempre de una sola fila: cada pixel
- * que ocupa se lo quita a lo que se esta llenando.
+ * que ocupa se lo quita a lo que se esta llenando. Queda fuera de <main>: por
+ * eso es una seccion con nombre, para que el lector de pantalla la encuentre.
  */
 export function BarraAccionCierre({ c, neto }) {
   if (c.modo === "guardado") {
     return (
-      <div className="barra-accion barra-accion-botones">
+      <section className="barra-accion barra-accion-botones" aria-label="Cierre guardado">
         <Button variante="secundario" onClick={c.editar}>Editar</Button>
         <Button variante="secundario" onClick={c.pdf} ocupado={c.descargando}>Descargar PDF</Button>
-      </div>
+      </section>
     );
   }
   return (
-    <div className="barra-accion">
+    <section className="barra-accion" aria-label="Guardar el cierre">
       {c.error && <MensajeError>{c.error}</MensajeError>}
       <div className="barra-accion-fila">
         <div className="barra-accion-neto">
@@ -91,6 +92,6 @@ export function BarraAccionCierre({ c, neto }) {
           ? <Button onClick={c.guardar} ocupado={c.guardando}>{textoGuardar(c, true)}</Button>
           : <Button variante="secundario" onClick={c.cancelarEdicion}>Cancelar edición</Button>}
       </div>
-    </div>
+    </section>
   );
 }

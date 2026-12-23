@@ -5,12 +5,15 @@
  *     npm test
  */
 
+import { createRequire } from "node:module";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
-import { comoVa, comoVaProducto } from "../frontend/src/lib/fiados.js";
-import { horaLarga, nombreDia } from "../frontend/src/lib/format.js";
+import { comoVa, comoVaProducto, telefonoValido } from "../frontend/src/lib/fiados.js";
+import { delPeriodo, horaLarga, nombreDia, porMedio } from "../frontend/src/lib/format.js";
 import { porDia, referenciaDe } from "../frontend/src/lib/pagos.js";
+
+const { validarDeudor } = createRequire(import.meta.url)("../lib/fiados.js");
 
 const HOY = "2026-12-22";
 /** Con espacios normales, para que las frases esperadas se puedan leer aqui. */
@@ -58,4 +61,27 @@ test("comoVaProducto: en que va, cuantas veces y para quien", () => {
   assert.deepEqual(comoVaProducto(f({ estado: "pedido", pedidoEn: "2026-12-19T15:00:00Z", nota: "Traer genérico" }), HOY), { paso: "Pedido hace 3 días", veces: null, quien: "Traer genérico" });
   // Ya llego: cuantas veces se anoto deja de importar.
   assert.deepEqual(comoVaProducto(f({ estado: "recibido", recibidoEn: "2026-12-22T14:00:00Z", veces: 4, motivo: "cliente" }), HOY), { paso: "Llegó hoy", veces: null, quien: "Lo pidió un cliente" });
+});
+
+test("delPeriodo: el mes se dice una vez, y hoy es hoy", () => {
+  assert.equal(delPeriodo("2026-12-22", "2026-12-22", HOY), "de hoy");
+  assert.equal(delPeriodo("2026-12-19", "2026-12-19", HOY), "del 19 de diciembre");
+  assert.equal(delPeriodo("2026-12-16", "2026-12-22", HOY), "del 16 al 22 de diciembre");
+  assert.equal(delPeriodo("2026-11-23", "2026-12-22", HOY), "del 23 nov al 22 dic");
+  // El mismo mes de otro año no es el mismo mes.
+  assert.equal(delPeriodo("2025-12-30", "2026-12-02", HOY), "del 30 dic al 2 dic");
+});
+
+test("porMedio: solo reparte el total si hubo de los dos", () => {
+  assert.equal(normal(porMedio(7000, 0)), "en efectivo");
+  assert.equal(normal(porMedio(0, 50000)), "por transferencia");
+  assert.equal(normal(porMedio(7000, 50000)), "$ 7.000 en efectivo y $ 50.000 por transferencia");
+});
+
+test("telefonoValido: 10 digitos, o 7 si es un fijo; y lo que acepta, el servidor lo acepta", () => {
+  for (const bueno of ["", "300 123 4567", "+57 300 123 4567", "6015551234", "555 1234"]) {
+    assert.equal(telefonoValido(bueno), true, bueno);
+    assert.equal(validarDeudor({ nombre: "Ana", telefono: bueno }).ok, true, bueno);
+  }
+  for (const malo of ["300123456", "30012345", "123", "300123456789"]) assert.equal(telefonoValido(malo), false, malo);
 });

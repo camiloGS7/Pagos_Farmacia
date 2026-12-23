@@ -139,13 +139,13 @@ export function Segmented({ opciones, valor, onCambio, etiqueta, pestanas = fals
   );
 }
 
-/** Chip de filtro. `variante="banco"`: activo con el verde de la marca. */
-export function Chip({ activo, color, onClick, children, variante = "periodo" }) {
+/** Chip de filtro: un banco, con su color. */
+export function Chip({ activo, color, onClick, children }) {
   return (
     <button
       type="button"
       aria-pressed={activo}
-      className={unir("chip", `chip-${variante}`, activo && "activo")}
+      className={unir("chip", activo && "activo")}
       onClick={onClick}
     >
       {color && <span className="punto" style={{ background: color }} />}
@@ -154,13 +154,15 @@ export function Chip({ activo, color, onClick, children, variante = "periodo" })
   );
 }
 
-export function Switch({ activo, onCambio, etiqueta, descripcion }) {
+/** `children` va debajo de la descripcion: por ejemplo, que el cambio no se guardo. */
+export function Switch({ activo, onCambio, etiqueta, descripcion, children }) {
   const id = useId();
   return (
     <div className="switch-fila">
       <div className="switch-textos">
         <span className="switch-etiqueta" id={`${id}-e`}>{etiqueta}</span>
         {descripcion && <span className="switch-desc" id={`${id}-d`}>{descripcion}</span>}
+        {children}
       </div>
       <button
         type="button"

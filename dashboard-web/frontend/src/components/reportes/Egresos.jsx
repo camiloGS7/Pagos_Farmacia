@@ -10,7 +10,7 @@
 import { flushSync } from "react-dom";
 
 import { egresoEscrito } from "../../lib/estadoCierre.js";
-import { pesos, plural } from "../../lib/format.js";
+import { pesos, plural, porMedio } from "../../lib/format.js";
 import {
   BotonIcono, BottomSheet, Button, Card, CabeceraCard, CampoTexto, Formulario, MoneyInput, Segmented, useCerrarHoja, useErrorDeCampo,
 } from "../ui/index.jsx";
@@ -150,7 +150,7 @@ export function Egresos({ estado, dispatch, editable, calc, movil, alQuitar }) {
         </span>
         {n > 0 && (
           <span className="egresos-pie-split num">
-            Efectivo {pesos(calc.egresosEfectivo)} · Transferencia {pesos(calc.egresosTransferencia)}
+            {calc.egresosEfectivo > 0 && calc.egresosTransferencia > 0 ? "" : "Todo "}{porMedio(calc.egresosEfectivo, calc.egresosTransferencia)}
           </span>
         )}
       </div>

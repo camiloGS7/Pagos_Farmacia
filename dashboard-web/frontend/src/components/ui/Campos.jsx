@@ -226,6 +226,18 @@ export function CampoFecha({ id, etiqueta = "Fecha", valor, onCambio, hoy, ...re
   );
 }
 
+/** Dos fechas para escoger un periodo. `alCambiar` recibe solo la que cambio. */
+export function RangoFechas({ desde, hasta, min, max, alCambiar, nota }) {
+  const alEscoger = (cual) => (e) => e.target.value && alCambiar({ [cual]: e.target.value });
+  return (
+    <div className="fechas">
+      <label>Desde<input type="date" className="campo-fecha" value={desde} min={min} max={max} onChange={alEscoger("desde")} /></label>
+      <label>Hasta<input type="date" className="campo-fecha" value={hasta} min={min} max={max} onChange={alEscoger("hasta")} /></label>
+      {nota && <span className="fechas-nota" role="status">{nota}</span>}
+    </div>
+  );
+}
+
 export function CampoBusqueda({ id, valor, onCambio, etiqueta, placeholder, grande = false }) {
   const campo = useRef(null);
   return (

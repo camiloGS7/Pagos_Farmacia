@@ -3,15 +3,18 @@
  * el estado de la captura de pagos.
  *
  * Los switches y el tema se guardan apenas se tocan (no hay boton Guardar:
- * un switch ya es una decision). La meta si espera a "Guardar", porque se
- * escribe cifra por cifra y guardar cada tecla seria raro.
+ * un switch ya es una decision). Si uno no se pudo guardar, vuelve a como estaba y
+ * lo dice ahi mismo. La meta si espera a "Guardar", porque se escribe cifra por
+ * cifra y guardar cada tecla seria raro.
  */
 
 import { useEffect, useState } from "react";
 
 import { useApp } from "../App.jsx";
 import { BotonTema } from "../components/Navegacion.jsx";
-import { Aviso, BotonGuardar, Button, Card, CabeceraCard, CargandoCard, MoneyInput, Pill, Segmented, Switch } from "../components/ui/index.jsx";
+import {
+  Aviso, BotonGuardar, Button, Card, CabeceraCard, CargandoCard, MensajeError, MoneyInput, Pill, Segmented, Switch,
+} from "../components/ui/index.jsx";
 import { Iconos } from "../components/ui/Iconos.jsx";
 import { sinMovimiento } from "../hooks/useMovimiento.js";
 import { mensajeDeError } from "../lib/api.js";
@@ -25,9 +28,8 @@ const TEMAS = [
   { valor: "auto", etiqueta: "Automático" },
 ];
 
-function Meta({ meta }) {
-  // Su propia mutacion: el chulo de "Guardar" no debe salir por mover un interruptor.
-  const guardar = useGuardarConfiguracion();
+function Meta({ meta, senalada }) {
+  const guardar = useGuardarConfiguracion({ alInstante: false });
   const [valor, setValor] = useState(meta);
   const [guardada, setGuardada] = useState(false);
   const [error, setError] = useState("");
@@ -35,6 +37,7 @@ function Meta({ meta }) {
   const cambio = (valor || 0) !== meta;
 
   const confirmar = () => {
+    if (guardar.isPending) return;
     setError("");
     guardar.mutate(
       { metaDiaria: valor || 0 },
@@ -46,7 +49,7 @@ function Meta({ meta }) {
   };
 
   return (
-    <Card id="meta" aria-labelledby="meta-t">
+    <Card id="meta" className={senalada} aria-labelledby="meta-t">
       <CabeceraCard id="meta-t" titulo="Meta diaria" subtitulo="Cuánto esperas recaudar en un día." />
       <div className="config-meta-fila">
         <MoneyInput
@@ -68,6 +71,48 @@ function Meta({ meta }) {
           <span className="config-ok" role="status"><Iconos.Check className="check-dibujo" />Meta guardada</span>
         )}
       </div>
+    </Card>
+  );
+}
+
+// En iPhone una pagina no puede hacer vibrar el telefono: no se promete.
+const vibra = (movil) => movil && "vibrate" in navigator;
+
+const INTERRUPTORES = [
+  {
+    clave: "sonido",
+    etiqueta: "Sonido con cada pago",
+    descripcion: (movil) => `Suena${vibra(movil) ? ", vibra" : ""} y muestra un aviso al llegar un pago.`,
+  },
+  { clave: "sinPagos2h", etiqueta: "Avisar si no llegan pagos", descripcion: () => "Si pasan 2 horas sin pagos en horario de atención." },
+  { clave: "recordarCierre", etiqueta: "Recordar el cierre", descripcion: () => "Te avisa a las 9:00 p. m. si no has cerrado el día." },
+];
+
+function Avisos({ avisos, movil }) {
+  const guardar = useGuardarConfiguracion();
+  // Los que no se pudieron guardar, con lo que se queria: { sonido: { valor, texto } }
+  const [fallos, setFallos] = useState({});
+  const anotar = (clave, fallo) => setFallos((f) => ({ ...f, [clave]: fallo }));
+  const cambiar = (clave, valor) => {
+    anotar(clave, null);
+    // mutateAsync: con mutate, de dos seguidos solo avisa el ultimo.
+    guardar.mutateAsync({ avisos: { [clave]: valor } }).catch((e) =>
+      anotar(clave, { valor, texto: e.estado === 0 ? "No se guardó porque no hay conexión." : "No se guardó." })
+    );
+  };
+  return (
+    <Card className="avisos-card" aria-labelledby="avisos-t">
+      <CabeceraCard id="avisos-t" titulo="Avisos" />
+      {INTERRUPTORES.map(({ clave, etiqueta, descripcion }) => (
+        <Switch key={clave} etiqueta={etiqueta} descripcion={descripcion(movil)} activo={avisos[clave]} onCambio={(valor) => cambiar(clave, valor)}>
+          {fallos[clave] && (
+            <MensajeError>
+              {fallos[clave].texto}{" "}
+              <Button variante="enlace" className="btn-chico" onClick={() => cambiar(clave, fallos[clave].valor)}>Intentar de nuevo</Button>
+            </MensajeError>
+          )}
+        </Switch>
+      ))}
     </Card>
   );
 }
@@ -97,12 +142,12 @@ const TONO_PILL = { ok: "exito", espera: "neutro", aviso: "warn", falla: "warn" 
  * si algo anda mal, que hacer. El ultimo pago que se muestra es el de Bre-B: los
  * del datafono llegan por otro lado y taparian que Bre-B dejo de entrar.
  */
-function Captura({ captura, estado, hoy }) {
+function Captura({ captura, estado, hoy, senalada }) {
   const ultimo = captura.data?.ultimoPago;
   const minutos = minutosDesdeElUltimo(captura.data, captura.dataUpdatedAt, Date.now());
   const pasos = QUE_HACER[estado.tipo];
   return (
-    <Card id="captura" aria-labelledby="captura-t">
+    <Card id="captura" className={senalada} aria-labelledby="captura-t">
       <CabeceraCard id="captura-t" titulo="Captura de pagos" subtitulo="Lee los correos de Bre-B y del datáfono (Bold).">
         <Pill tono={TONO_PILL[estado.tono]}><span className="punto" />{estado.titulo}</Pill>
       </CabeceraCard>
@@ -126,22 +171,21 @@ function Captura({ captura, estado, hoy }) {
 export default function Configuracion() {
   const { ruta, tamano, tema, config, ahora, estado } = useApp();
   const movil = tamano === "movil";
-  const guardar = useGuardarConfiguracion();
   const captura = useCaptura();
   const datos = config.data;
 
-  // #/configuracion/captura y #/configuracion/meta llevan a esa seccion.
+  // #/configuracion/captura y #/configuracion/meta llevan a esa seccion. En el
+  // computador ya se ve entera: un anillo que se apaga dice cual es.
   const seccion = ruta.partes[0];
+  const lista = Boolean(datos);
   useEffect(() => {
-    if (!seccion || !datos) return;
+    if (!seccion || !lista) return;
     document.getElementById(seccion)?.scrollIntoView({ block: "start", behavior: sinMovimiento() ? "auto" : "smooth" });
-  }, [seccion, datos]);
-
-  const avisos = datos?.avisos;
-  const cambiarAviso = (clave) => (valor) => guardar.mutate({ avisos: { [clave]: valor } });
+  }, [seccion, lista]);
+  const senalada = (cual) => (seccion === cual ? "senalada" : undefined);
 
   return (
-    <div className="config">
+    <>
       <header className="encabezado-pagina">
         <h1>Configuración</h1>
         <BotonTema tema={tema.efectivo} alternar={tema.alternar} />
@@ -152,49 +196,31 @@ export default function Configuracion() {
           accion={<Button variante="secundario" onClick={() => config.refetch()}>Intentar de nuevo</Button>} />
       )}
 
-      {config.isPending && (
-        <>
-          <CargandoCard forma="campos" filas={1} etiqueta="Cargando la configuración" />
-          <CargandoCard forma="lista" filas={3} />
-        </>
-      )}
-
-      {datos && <Meta meta={datos.metaDiaria} />}
-
-      {avisos && (
-        <Card className="avisos-card" aria-labelledby="avisos-t">
-          <CabeceraCard id="avisos-t" titulo="Avisos" />
-          <Switch
-            etiqueta="Sonido con cada pago"
-            descripcion={movil ? "Vibra y suena al llegar un pago." : "Suena y muestra un aviso al llegar un pago."}
-            activo={avisos.sonido}
-            onCambio={cambiarAviso("sonido")}
-          />
-          <Switch
-            etiqueta="Avisar si no llegan pagos"
-            descripcion="Si pasan 2 horas sin pagos en horario de atención."
-            activo={avisos.sinPagos2h}
-            onCambio={cambiarAviso("sinPagos2h")}
-          />
-          <Switch
-            etiqueta="Recordar el cierre"
-            descripcion="Te avisa a las 9:00 p. m. si no has cerrado el día."
-            activo={avisos.recordarCierre}
-            onCambio={cambiarAviso("recordarCierre")}
-          />
-        </Card>
-      )}
-
-      <Card className="apariencia" aria-labelledby="apariencia-t">
-        <CabeceraCard
-          id="apariencia-t"
-          titulo="Apariencia"
-          subtitulo={movil ? "Automático sigue el modo del teléfono." : "Automático sigue el modo del computador."}
-        />
-        <Segmented opciones={TEMAS} valor={tema.preferencia} onCambio={tema.cambiar} etiqueta="Tema" ancho={movil} />
-      </Card>
-
-      <Captura captura={captura} estado={estado} hoy={ahora.fecha} />
-    </div>
+      <div className="config">
+        {!config.isError && !datos && (
+          <div className="config-columna">
+            <CargandoCard forma="campos" filas={1} etiqueta="Cargando la configuración" />
+            <CargandoCard forma="lista" filas={3} className="avisos-card" />
+          </div>
+        )}
+        {datos && (
+          <div className="config-columna">
+            <Meta meta={datos.metaDiaria} senalada={senalada("meta")} />
+            <Avisos avisos={datos.avisos} movil={movil} />
+          </div>
+        )}
+        <div className="config-columna">
+          <Card className="apariencia" aria-labelledby="apariencia-t">
+            <CabeceraCard
+              id="apariencia-t"
+              titulo="Apariencia"
+              subtitulo={movil ? "Automático sigue el modo del teléfono." : "Automático sigue el modo del computador."}
+            />
+            <Segmented opciones={TEMAS} valor={tema.preferencia} onCambio={tema.cambiar} etiqueta="Tema" ancho={movil} />
+          </Card>
+          <Captura captura={captura} estado={estado} hoy={ahora.fecha} senalada={senalada("captura")} />
+        </div>
+      </div>
+    </>
   );
 }

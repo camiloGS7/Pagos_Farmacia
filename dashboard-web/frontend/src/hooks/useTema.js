@@ -10,7 +10,8 @@ import { useConfiguracion, useGuardarConfiguracion } from "../lib/consultas.js";
  *     asi la pagina no parpadea en blanco cuando el tema es oscuro.
  *   - la tabla configuracion (clave "tema"): asi el celular y el computador de
  *     Gloria quedan con la misma eleccion.
- * Si las dos no coinciden, gana la de la base y se copia al navegador.
+ * Si las dos no coinciden, gana la de la base y se copia al navegador. Si no se
+ * pudo guardar en la base, este equipo se queda con la que se escogio.
  */
 
 const OSCURO = "(prefers-color-scheme: dark)";
@@ -39,14 +40,15 @@ function aplicar(preferencia) {
 
 export function useTema() {
   const config = useConfiguracion();
-  const guardar = useGuardarConfiguracion();
+  const guardar = useGuardarConfiguracion({ alInstante: false });
   const [preferencia, setPreferencia] = useState(leerLocal);
   const [efectivo, setEfectivo] = useState(() => aplicar(leerLocal()));
 
-  // La base manda: si otro dispositivo cambio el tema, se adopta aqui.
+  // La base manda: si otro dispositivo cambio el tema, se adopta aqui. Con un
+  // cambio en camino no: lo que llegue es de antes de ese toque.
   const remoto = config.data?.tema;
   useEffect(() => {
-    if (remoto && remoto !== preferencia) setPreferencia(remoto);
+    if (remoto && remoto !== preferencia && !guardar.isPending) setPreferencia(remoto);
     // Solo reacciona a cambios del servidor, no a los locales.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [remoto]);
