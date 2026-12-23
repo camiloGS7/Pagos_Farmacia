@@ -20,9 +20,12 @@ export function leerRuta(hash = window.location.hash) {
 
 export function navegar(destino, { reemplazar = false } = {}) {
   const hash = destino.startsWith("#") ? destino : `#${destino}`;
+  // Si ya se estaba en ese destino el navegador no avisa, y la pantalla tiene que
+  // volver a leerlo: pudo haber cambiado sus filtros desde que se llego.
+  const callado = reemplazar || window.location.hash === hash;
   if (reemplazar) window.history.replaceState(null, "", hash);
   else window.location.hash = hash;
-  if (reemplazar) window.dispatchEvent(new HashChangeEvent("hashchange"));
+  if (callado) window.dispatchEvent(new HashChangeEvent("hashchange"));
 }
 
 export function useRuta() {

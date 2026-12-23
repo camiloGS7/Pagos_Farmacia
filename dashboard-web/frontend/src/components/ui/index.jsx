@@ -93,9 +93,9 @@ const veces = (n, pintar) => Array.from({ length: n }, (_, i) => pintar(i));
 const SILUETAS = {
   total: () => (
     <>
-      <Skeleton alto={16} ancho="34%" />
-      <Skeleton alto={40} ancho="62%" />
-      <Skeleton alto={14} ancho="76%" />
+      <Skeleton alto={16} ancho={110} />
+      <Skeleton alto={40} ancho={230} />
+      <Skeleton alto={14} ancho={170} />
     </>
   ),
   dato: () => (

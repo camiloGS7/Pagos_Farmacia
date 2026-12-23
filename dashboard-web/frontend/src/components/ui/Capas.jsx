@@ -89,17 +89,27 @@ function useCapa(ref, alCerrar, activa) {
       const lista = enfocables();
       if (!lista.length) return;
       const [a, z] = [lista[0], lista[lista.length - 1]];
-      if (e.shiftKey && document.activeElement === a) {
+      const actual = document.activeElement;
+      const afuera = !nodo.contains(actual);
+      if (e.shiftKey && (afuera || actual === a)) {
         e.preventDefault();
         z.focus();
-      } else if (!e.shiftKey && document.activeElement === z) {
+      } else if (!e.shiftKey && (afuera || actual === z)) {
         e.preventDefault();
         a.focus();
       }
     };
+    // El foco se puede perder (el boton que lo tenia se deshabilito al guardar) y
+    // entonces la tecla no pasa por aqui: la oye la capa de mas arriba.
+    const alTeclearSinFoco = (e) => {
+      const deArriba = [...document.querySelectorAll(".capa:not(.saliendo)")].at(-1);
+      if (e.target === document.body && deArriba?.contains(nodo)) alTeclear(e);
+    };
     nodo.addEventListener("keydown", alTeclear);
+    document.addEventListener("keydown", alTeclearSinFoco);
     return () => {
       nodo.removeEventListener("keydown", alTeclear);
+      document.removeEventListener("keydown", alTeclearSinFoco);
       document.body.style.overflow = desborde;
       devolverFoco(nodo, previo, conAnillo);
     };

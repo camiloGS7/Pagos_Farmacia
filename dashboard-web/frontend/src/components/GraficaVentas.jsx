@@ -292,7 +292,7 @@ export default function GraficaVentas() {
           <h2 id={idTitulo} className="card-titulo">{titulo(datos, rango)}</h2>
           {datos ? <Cifras datos={datos} rango={rango} /> : <Skeleton alto={34} ancho="55%" />}
         </div>
-        <Segmented opciones={RANGOS} valor={rango} onCambio={setRango} etiqueta="Rango de la gráfica" ancho className="seg-auto" />
+        <Segmented opciones={RANGOS} valor={rango} onCambio={setRango} etiqueta="Rango de la gráfica" ancho />
         {selectorFechas}
         {elegido && (
           <div className="lectura" role="status">

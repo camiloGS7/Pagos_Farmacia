@@ -16,7 +16,7 @@ import { createPortal } from "react-dom";
 import { useApp } from "../App.jsx";
 import { BotonTema } from "../components/Navegacion.jsx";
 import {
-  Aviso, BotonGuardar, BotonIcono, BottomSheet, Button, Card, CabeceraCard, CampoTexto, CargandoCard, Formulario, MensajeError, Pill,
+  Aviso, BotonGuardar, BotonIcono, BottomSheet, Button, Card, CabeceraCard, CampoTexto, CargandoCard, Formulario, MensajeError,
   Segmented, useCerrarHoja, useErrorDeCampo,
 } from "../components/ui/index.jsx";
 import { Iconos } from "../components/ui/Iconos.jsx";
@@ -24,21 +24,14 @@ import { useToast } from "../components/ui/Toast.jsx";
 import { useDescarga } from "../hooks/useDescarga.js";
 import { avisoDeError, mensajeDeError, mensajeDeGuardado, pedir, verPdf } from "../lib/api.js";
 import { useEscrituraFaltantes, useFaltantes } from "../lib/consultas.js";
-import { ahoraBogota, diasEntre } from "../lib/fechas.js";
 import { copiar } from "../lib/copiar.js";
-import { enlaceWhatsApp, haceDias, textoFaltantes } from "../lib/fiados.js";
+import { comoVaProducto, enlaceWhatsApp, textoFaltantes } from "../lib/fiados.js";
 import { plural } from "../lib/format.js";
 
 const MOTIVOS = [
   { valor: "agotado", etiqueta: "Se acabó" },
   { valor: "cliente", etiqueta: "Lo pidió un cliente" },
 ];
-
-/** Un instante de la base -> "hoy", "ayer", "hace 5 días" (en dias de Bogota). */
-function cuando(momento, hoy) {
-  if (!momento) return "";
-  return haceDias(diasEntre(ahoraBogota(new Date(momento)).fecha, hoy) - 1);
-}
 
 /* ------------------------------------------------------------------ *
  * Anotar al vuelo
@@ -73,10 +66,7 @@ function Anotar({ sugerencias, alAnotar, mutacion, movil }) {
 
   return (
     <Formulario className="card anotar" alEnviar={enviar} aria-labelledby={`${id}-t`}>
-      <div>
-        <h2 id={`${id}-t`} className="card-titulo">¿Qué falta?</h2>
-        <p className="card-sub">Anótalo apenas lo notes y no se te olvida al hacer el pedido.</p>
-      </div>
+      <h2 id={`${id}-t`} className="card-titulo">¿Qué falta?</h2>
       <div className="anotar-fila">
         <CampoTexto
           ref={campo}
@@ -125,26 +115,17 @@ function Anotar({ sugerencias, alAnotar, mutacion, movil }) {
  * Un renglon de la lista
  * ------------------------------------------------------------------ */
 
+/** El nombre y para quien es, a todo el ancho; el boton comparte renglon con lo mas corto. */
 function Renglon({ f, hoy, accion, alEditar }) {
-  const partes = [];
-  if (f.motivo === "cliente") partes.push("Lo pidió un cliente");
-  if (f.nota) partes.push(f.nota);
-  if (f.estado === "pendiente") partes.push(`Anotado ${cuando(f.creadoEn, hoy)}`);
-  if (f.estado === "pedido") partes.push(`Pedido ${cuando(f.pedidoEn, hoy)}`);
-  if (f.estado === "recibido") partes.push(`Llegó ${cuando(f.recibidoEn, hoy)}`);
-
+  const { paso, veces, quien } = comoVaProducto(f, hoy);
   return (
     <li className="faltante">
-      <button type="button" className="faltante-textos" onClick={() => alEditar(f)} aria-label={`Editar ${f.producto}`}>
-        <span className="faltante-nombre">
-          {f.producto}
-          {f.cantidad && <span className="faltante-cantidad"> · {f.cantidad}</span>}
-        </span>
-        <span className="faltante-sub">{partes.join(" · ")}</span>
+      <button type="button" className="faltante-textos" onClick={() => alEditar(f)}>
+        <span className="sr-only">Editar </span>
+        <span className="faltante-nombre">{f.producto}{f.cantidad && <span className="faltante-cantidad">, {f.cantidad}</span>}</span>
+        {quien && <span className="faltante-sub">{quien}</span>}
+        <span className="faltante-sub faltante-paso"><span>{paso}{veces && <>, <strong>{veces}</strong></>}</span></span>
       </button>
-      {f.veces > 1 && f.estado !== "recibido" && (
-        <Pill tono="info" className="pill-chica" title={`Se ha anotado ${f.veces} veces`}>{f.veces} veces</Pill>
-      )}
       {accion}
     </li>
   );
@@ -288,10 +269,11 @@ export default function Faltantes() {
           <Aviso tono="error" role="alert" titulo={mensajeDeError(consulta.error)}
             accion={<Button variante="secundario" onClick={() => consulta.refetch()}>Intentar de nuevo</Button>} />
         ) : (
-          <>
-            <CargandoCard forma="campos" filas={movil ? 3 : 2} etiqueta="Cargando los faltantes" className="cargando-anotar" />
+          <div className="faltantes">
+            <CargandoCard forma="campos" filas={movil ? 3 : 2} etiqueta="Cargando los faltantes" className="anotar" />
             <CargandoCard forma="lista" filas={6} />
-          </>
+            {!movil && <CargandoCard forma="lista" filas={5} className="faltantes-lado" />}
+          </div>
         )}
       </>
     );
@@ -304,7 +286,7 @@ export default function Faltantes() {
   const porPedir = (
     <Card className="faltantes-card" aria-labelledby="por-pedir-t">
       <CabeceraCard id="por-pedir-t" titulo="Por pedir"
-        subtitulo={hayPendientes ? plural(pendientes.length, "producto", "productos") : "No hay nada pendiente."}>
+        subtitulo={hayPendientes && plural(pendientes.length, "producto", "productos")}>
         {hayPendientes && (
           <div className="faltantes-acciones">
             <a className="btn btn-secundario" href={enlaceWhatsApp(textoLista)} target="_blank" rel="noopener noreferrer">
@@ -366,7 +348,7 @@ export default function Faltantes() {
   const llegados = recibidos.length > 0 && (
     <Card className="faltantes-card" aria-labelledby="llegados-t">
       <CabeceraCard id="llegados-t" titulo="Ya llegaron" subtitulo="Los últimos. Si se vuelve a acabar, anótalo de un toque." />
-      <ul className="faltantes-lista">
+      <ul className="faltantes-lista faltantes-llegados">
         {llegadosVisibles.map((f) => (
           <Renglon key={f.id} f={f} hoy={hoy} alEditar={setEditando}
             accion={
@@ -388,25 +370,11 @@ export default function Faltantes() {
   return (
     <>
       {encabezado}
-      <Anotar sugerencias={sugerencias} alAnotar={anotarCon(anotar)} mutacion={anotar} movil={movil} />
-
-      {movil ? (
-        <>
-          {porPedir}
-          {enCamino}
-          {llegados}
-        </>
-      ) : (
-        <div className="fila">
-          <div style={{ "--crece": 3, "--base": "420px" }}>{porPedir}</div>
-          {(enCamino || llegados) && (
-            <div style={{ "--crece": 2, "--base": "340px", display: "flex", flexDirection: "column", gap: 20 }}>
-              {enCamino}
-              {llegados}
-            </div>
-          )}
-        </div>
-      )}
+      <div className="faltantes">
+        <Anotar sugerencias={sugerencias} alAnotar={anotarCon(anotar)} mutacion={anotar} movil={movil} />
+        {porPedir}
+        {(enCamino || llegados) && <div className="faltantes-lado">{enCamino}{llegados}</div>}
+      </div>
 
       <BottomSheet abierto={Boolean(editando)} alCerrar={() => setEditando(null)} titulo="Editar producto">
         {editando && (

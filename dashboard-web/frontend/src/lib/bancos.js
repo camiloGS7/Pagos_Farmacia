@@ -83,5 +83,7 @@ export function agruparBancos(filas) {
     g.crudos.push(f.banco || "");
     grupos.set(b.clave, g);
   }
+  // En orden fijo: con ellos se filtra, y otro orden pareceria otro filtro.
+  for (const g of grupos.values()) g.crudos.sort();
   return [...grupos.values()].sort((a, b) => b.total - a.total || b.pagos - a.pagos);
 }

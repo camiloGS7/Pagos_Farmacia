@@ -6,8 +6,9 @@ import { FranjaEstado } from "./components/EstadoPagos.jsx";
 import { BarraInferior, BarraLateral, BarraSuperior, SECCIONES } from "./components/Navegacion.jsx";
 import { useToast } from "./components/ui/Toast.jsx";
 import { useAhora } from "./hooks/useAhora.js";
-import { useBreakpoint } from "./hooks/useBreakpoint.js";
+import { useAmplio, useBreakpoint } from "./hooks/useBreakpoint.js";
 import { useEnVivo } from "./hooks/useEnVivo.js";
+import { useTeclaBuscar } from "./hooks/useTeclaBuscar.js";
 import { useTema } from "./hooks/useTema.js";
 import { banco } from "./lib/bancos.js";
 import { useConexion } from "./lib/conexion.js";
@@ -28,10 +29,10 @@ import Reportes from "./pages/Reportes.jsx";
 import Configuracion from "./pages/Configuracion.jsx";
 
 /**
- * Lo que todas las pantallas comparten: tamaño de pantalla, tema, hora de
- * Bogota, el estado de los pagos, `verPago` (abre el detalle de uno encima de
- * lo que haya) y los dos "huecos" del armazon movil donde una pantalla puede
- * poner botones propios (la barra de accion del cierre y el icono del PDF).
+ * Lo que todas las pantallas comparten: tamaño de pantalla, si cabe el detalle al
+ * lado (`amplio`), tema, hora de Bogota, el estado de los pagos, `verPago` (abre el
+ * detalle de uno encima de lo que haya) y los dos "huecos" del armazon movil donde
+ * una pantalla puede poner botones propios (la barra de accion y los iconos).
  */
 const Contexto = createContext(null);
 export const useApp = () => useContext(Contexto);
@@ -96,7 +97,7 @@ function useAvisoPagoNuevo(resumen, sonido, verPago) {
       titulo: pesos(total),
       texto: textoDeLlegada(llegada),
       nota: cumplioLaMeta ? "Con esto cumples la meta del día" : undefined,
-      alTocar: () => (cuantos === 1 && pago ? verPago(pago) : navegar("/pagos")),
+      alTocar: () => (cuantos === 1 && pago ? verPago(pago) : navegar("/pagos?periodo=hoy")),
     });
     if (sonido) sonarPago();
     cliente.invalidateQueries({ queryKey: ["pagos"] });
@@ -178,6 +179,7 @@ function useVersionNueva() {
 export default function App() {
   const ruta = useRuta();
   const tamano = useBreakpoint();
+  const amplio = useAmplio();
   const tema = useTema();
   const ahora = useAhora();
   const resumen = useResumenHoy();
@@ -205,6 +207,7 @@ export default function App() {
   useEnVivo();
   useRecuperarConexion(estado.tono === "falla");
   useRecordatorioCierre(ahora, resumen.data, avisos?.recordarCierre, ruta);
+  useTeclaBuscar(ruta.pagina);
 
   const Pagina = PAGINAS[ruta.pagina];
   const seccion = SECCIONES.find((s) => s.pagina === ruta.pagina);
@@ -217,7 +220,7 @@ export default function App() {
     document.title = `${seccion.etiqueta} · Farmacia Glosar`;
   }, [ruta.pagina, seccion]);
 
-  const valor = { ruta, tamano, tema, ahora, resumen, config, estado, recienLlegados, verPago, slotAccion, slotSuperior, principal };
+  const valor = { ruta, tamano, amplio, tema, ahora, resumen, config, estado, recienLlegados, verPago, slotAccion, slotSuperior, principal };
 
   return (
     <Contexto.Provider value={valor}>

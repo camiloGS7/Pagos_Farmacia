@@ -237,6 +237,10 @@ export function CampoBusqueda({ id, valor, onCambio, etiqueta, placeholder, gran
         id={id}
         type="search"
         autoComplete="off"
+        // El corrector cambia los nombres propios y las referencias.
+        autoCorrect="off"
+        spellCheck={false}
+        aria-keyshortcuts="/"
         enterKeyHint="search"
         placeholder={placeholder}
         value={valor}
@@ -245,6 +249,8 @@ export function CampoBusqueda({ id, valor, onCambio, etiqueta, placeholder, gran
         // esconde el teclado que los tapa.
         onKeyDown={(e) => e.key === "Enter" && window.matchMedia("(pointer: coarse)").matches && e.target.blur()}
       />
+      {/* La tecla que trae hasta aqui (useTeclaBuscar). Solo se ve en el computador. */}
+      {!valor && <kbd className="busqueda-tecla" title="Presiona / para buscar" aria-hidden="true">/</kbd>}
       {valor && (
         <button
           type="button"

@@ -2,8 +2,8 @@
  * La ficha de una persona: cuanto debe, sus botones (abono, fiado, WhatsApp,
  * PDF) y todos sus movimientos con el saldo que dejo cada uno.
  *
- * En escritorio va al lado de la lista; en el celular y la tablet ocupa la
- * pantalla, con los dos botones principales fijos abajo.
+ * Cuando cabe va al lado de la lista; si no, ocupa la pantalla. En el celular los
+ * dos botones principales quedan fijos abajo.
  */
 
 import { useState } from "react";
@@ -13,9 +13,8 @@ import { useApp } from "../../App.jsx";
 import { useDescarga } from "../../hooks/useDescarga.js";
 import { mensajeDeError, verPdf } from "../../lib/api.js";
 import { useFichaDeudor } from "../../lib/consultas.js";
-import { NOMBRE_MEDIO, enlaceWhatsApp, fechaBreve, haceDias, mensajeRecordatorio, telefonoBonito } from "../../lib/fiados.js";
-import { diasEntre } from "../../lib/fechas.js";
-import { pesos, plural } from "../../lib/format.js";
+import { NOMBRE_ABONO, enlaceWhatsApp, fechaBreve, mensajeRecordatorio, telefonoBonito } from "../../lib/fiados.js";
+import { pesos } from "../../lib/format.js";
 import { Aviso, BotonIcono, Button, Card, CabeceraCard, CargandoCard } from "../ui/index.jsx";
 import { Iconos } from "../ui/Iconos.jsx";
 import { useToast } from "../ui/Toast.jsx";
@@ -23,7 +22,7 @@ import { HojaAbono, HojaAnular, HojaDeudor, HojaFiado, PillDeuda } from "./Formu
 
 function Movimiento({ m, hoy, alAnular }) {
   const esFiado = m.tipo === "fiado";
-  const titulo = esFiado ? m.productos : `Abono · ${NOMBRE_MEDIO[m.medio]}`;
+  const titulo = esFiado ? m.productos : NOMBRE_ABONO[m.medio];
   return (
     <li className={"mov" + (m.anulado ? " mov-anulado" : "")}>
       <span className={`mov-icono mov-${m.tipo}`} aria-hidden="true">
@@ -31,13 +30,9 @@ function Movimiento({ m, hoy, alAnular }) {
       </span>
       <span className="mov-textos">
         <span className="mov-titulo">{titulo}</span>
-        <span className="mov-sub">
-          {fechaBreve(m.fecha, hoy)}
-          {m.nota ? ` · ${m.nota}` : ""}
-          {m.anulado
-            ? ` · Anulado${m.motivoAnulacion ? `: ${m.motivoAnulacion}` : ""}`
-            : <> · Saldo <span className="num">{pesos(m.saldoDespues)}</span></>}
-        </span>
+        <span className="mov-sub num">{fechaBreve(m.fecha, hoy)}{!m.anulado && `, saldo ${pesos(m.saldoDespues)}`}</span>
+        {m.nota && <span className="mov-sub">{m.nota}</span>}
+        {m.anulado && <span className="mov-sub">Anulado{m.motivoAnulacion && `: ${m.motivoAnulacion}`}</span>}
       </span>
       <span className={"mov-monto num" + (esFiado ? "" : " mov-monto-abono")}>
         <span className="sr-only">{esFiado ? "Fiado de" : "Abono de"} </span>
@@ -55,16 +50,15 @@ function Movimiento({ m, hoy, alAnular }) {
 }
 
 export default function FichaDeudor({ id, alCerrar }) {
-  const { tamano, slotAccion } = useApp();
+  const { tamano, amplio, slotAccion } = useApp();
   const movil = tamano === "movil";
-  const escritorio = tamano === "escritorio";
   const { mostrar } = useToast();
   const consulta = useFichaDeudor(id);
   const [hoja, setHoja] = useState(null); // "fiado" | "abono" | "datos"
   const [anulando, setAnulando] = useState(null);
   const [descargando, bajar] = useDescarga();
 
-  const volver = !escritorio && (
+  const volver = !amplio && (
     <a className="btn btn-enlace ficha-volver" href="#/fiados">
       <Iconos.Izquierda tam={16} />
       Todos los fiados
@@ -96,7 +90,6 @@ export default function FichaDeudor({ id, alCerrar }) {
 
   const { deudor: d, movimientos, hoy } = consulta.data;
   const debe = d.saldo > 0;
-  const vigentes = movimientos.filter((m) => !m.anulado).length;
   const rutaPdf = `/api/fiados/deudores/${d.id}/pdf`;
 
   const cerrarHoja = () => setHoja(null);
@@ -107,13 +100,8 @@ export default function FichaDeudor({ id, alCerrar }) {
     mostrar({ titulo, texto: s > 0 ? `${ficha.deudor.nombre} queda debiendo ${pesos(s)}` : `${ficha.deudor.nombre} queda al día` });
   };
 
-  const desde = d.desde ? diasEntre(d.desde, hoy) - 1 : null;
-  const detalle = !debe
-    ? d.movimientos ? "No debe nada." : "Sin movimientos."
-    : [
-        `Debe desde ${fechaBreve(d.desde, hoy)}${desde > 1 ? ` (${haceDias(desde)})` : ""}`,
-        d.ultimoAbono ? `último abono ${fechaBreve(d.ultimoAbono, hoy)}` : "no ha abonado",
-      ].join(" · ");
+  let detalle = d.movimientos ? "No debe nada." : "Sin movimientos.";
+  if (debe) detalle = `Debe desde el ${fechaBreve(d.desde, hoy)}${d.ultimoAbono ? `. Último abono: ${fechaBreve(d.ultimoAbono, hoy)}.` : " y no ha abonado."}`;
 
   const botonAbono = (
     <Button variante="primario" onClick={() => setHoja("abono")} disabled={!debe}>Registrar abono</Button>
@@ -140,7 +128,7 @@ export default function FichaDeudor({ id, alCerrar }) {
           <BotonIcono etiqueta="Editar nombre, celular o nota" className="btn-icono-plano" onClick={() => setHoja("datos")}>
             <Iconos.Editar tam={18} />
           </BotonIcono>
-          {escritorio && (
+          {amplio && (
             <BotonIcono etiqueta="Cerrar la ficha" className="btn-icono-plano" onClick={alCerrar}>
               <Iconos.Cerrar tam={18} />
             </BotonIcono>
@@ -179,7 +167,7 @@ export default function FichaDeudor({ id, alCerrar }) {
 
       <Card className="movs-card" aria-labelledby="movs-t">
         <CabeceraCard id="movs-t" nivel={3} titulo="Movimientos"
-          subtitulo={vigentes ? `${plural(vigentes, "movimiento", "movimientos")} · fiado ${pesos(d.totalFiado)} · abonado ${pesos(d.totalAbonado)}` : "Todavía no hay movimientos."} />
+          subtitulo={d.totalFiado ? `Se le han fiado ${pesos(d.totalFiado)} y ha abonado ${pesos(d.totalAbonado)}.` : "Todavía no hay movimientos."} />
         {movimientos.length > 0 && (
           <ul className="movs">
             {movimientos.map((m) => <Movimiento key={m.id} m={m} hoy={hoy} alAnular={setAnulando} />)}

@@ -74,6 +74,13 @@ export function fechaLarga(iso) {
   return `${mayuscula(DIAS[p.semana])} ${p.dia} de ${MESES[p.mes - 1]}`;
 }
 
+/** El dia como se diria: "Hoy, miércoles 21 de octubre", "Ayer, martes 20 de octubre", "Lunes 19 de octubre". */
+export function nombreDia(iso, hoy) {
+  const dia = iso.slice(0, 10);
+  const cerca = dia === hoy ? "Hoy, " : dia === sumarDias(hoy, -1) ? "Ayer, " : "";
+  return mayuscula(cerca + fechaLarga(dia).toLowerCase());
+}
+
 /** "2026-10-21" -> "mié 21 oct" */
 export function fechaCorta(iso) {
   const p = partes(iso);
@@ -140,6 +147,9 @@ export function hora12(momento) {
   return enDoce(Number(v.hour), v.minute);
 }
 
+/** "2026-10-21 15:18:00" -> "3:18 p. m." */
+export const horaLarga = (fechaHora) => enDoce(Number(fechaHora.slice(11, 13)), fechaHora.slice(14, 16));
+
 /** Cierra una frase. "p. m." ya trae su punto: no se le pone otro. */
 export const conPunto = (frase) => (frase.endsWith(".") ? frase : `${frase}.`);
 
@@ -153,7 +163,7 @@ export const conArticulo = (hora) => `${hora.startsWith("1:") ? "la" : "las"} ${
 export function cuandoLlego(fechaHora, hoy, minutos) {
   if (minutos !== null && minutos !== undefined && minutos < 60) return haceCuanto(minutos);
   const dia = fechaHora.slice(0, 10);
-  const hora = `a ${conArticulo(enDoce(Number(fechaHora.slice(11, 13)), fechaHora.slice(14, 16)))}`;
+  const hora = `a ${conArticulo(horaLarga(fechaHora))}`;
   if (dia === hoy) return hora;
   return `${dia === sumarDias(hoy, -1) ? "ayer" : `el ${diaMes(dia)}`} ${hora}`;
 }

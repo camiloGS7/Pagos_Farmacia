@@ -11,7 +11,7 @@ import { useId, useMemo, useRef, useState } from "react";
 
 import { mensajeDeGuardado } from "../../lib/api.js";
 import { useAnotarMovimiento, useAnularMovimiento, useEditarDeudor } from "../../lib/consultas.js";
-import { MEDIOS_ABONO, NOMBRE_MEDIO, clave, fechaBreve, telefonoBonito } from "../../lib/fiados.js";
+import { MEDIOS_ABONO, NOMBRE_ABONO, clave, fechaBreve, telefonoBonito } from "../../lib/fiados.js";
 import { pesos } from "../../lib/format.js";
 import {
   BotonGuardar, BottomSheet, Button, CampoFecha, CampoTexto, Formulario, MensajeError, MoneyInput, Pill, Segmented,
@@ -237,7 +237,7 @@ function FormularioAbono({ deudor, hoy, alGuardar }) {
         <MoneyInput id={`${id}-m`} etiqueta="Cuánto abona" required valor={monto} onCambio={cambiarMonto} error={error.de(`${id}-m`)} grande data-autofocus />
         <div className="abono-atajos">
           <button type="button" className="chip" aria-pressed={monto === deudor.saldo} onClick={() => cambiarMonto(deudor.saldo)}>
-            Paga todo · {pesos(deudor.saldo)}
+            Paga todo, {pesos(deudor.saldo)}
           </button>
         </div>
       </div>
@@ -303,7 +303,7 @@ function FormularioAnular({ movimiento, hoy, alGuardar }) {
     <FormularioDeHoja alEnviar={guardar} mutacion={anular} texto={esFiado ? "Anular fiado" : "Anular abono"} hecho="Anulado" peligro errorGeneral={error.general}>
       <div className="anular-resumen">
         <span className="anular-resumen-textos">
-          <strong>{esFiado ? movimiento.productos : `Abono · ${NOMBRE_MEDIO[movimiento.medio]}`}</strong>
+          <strong>{esFiado ? movimiento.productos : NOMBRE_ABONO[movimiento.medio]}</strong>
           <span>{fechaBreve(movimiento.fecha, hoy)}</span>
         </span>
         <strong className="num">{pesos(movimiento.monto)}</strong>
@@ -378,17 +378,7 @@ export function HojaDeudor({ abierto, alCerrar, deudor, alGuardar }) {
 }
 
 /** La etiqueta de estado de una persona: al dia, debe o atrasada. */
-export function PillDeuda({ deudor, chica = false }) {
-  const clase = chica ? "pill-chica" : undefined;
-  if (deudor.saldo <= 0) return <Pill tono="ok" className={clase}><Iconos.Check tam={12} />Al día</Pill>;
-  // En la lista (chica) va corta para no comerse el nombre de la persona.
-  if (deudor.atrasado) {
-    return (
-      <Pill tono="warn" className={clase} title={`${deudor.diasSinAbonar} días sin abonar`}>
-        {deudor.diasSinAbonar} días{chica ? "" : " sin abonar"}
-        {chica && <span className="sr-only"> sin abonar</span>}
-      </Pill>
-    );
-  }
-  return null;
+export function PillDeuda({ deudor }) {
+  if (deudor.saldo <= 0) return <Pill tono="ok"><Iconos.Check tam={12} />Al día</Pill>;
+  return deudor.atrasado ? <Pill tono="warn">{deudor.diasSinAbonar} días sin abonar</Pill> : null;
 }

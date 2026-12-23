@@ -12,6 +12,22 @@ export function juntarPagos(...listas) {
   return [...porId.values()].sort((a, b) => b.fechaHora.localeCompare(a.fechaHora) || b.id - a.id);
 }
 
+export const esDatafono = (pago) => pago.origen === "datafono";
+
+/** Con la que se busca un pago: en el datafono, la autorizacion del comprobante. */
+export const referenciaDe = (pago) => pago.referencia || pago.numero;
+
+/** [pagos] -> [{ dia: "2026-12-22", pagos: [...] }], en el orden en que vienen. */
+export function porDia(pagos) {
+  const dias = [];
+  for (const p of pagos) {
+    const dia = p.fechaHora.slice(0, 10);
+    if (dias.at(-1)?.dia !== dia) dias.push({ dia, pagos: [] });
+    dias.at(-1).pagos.push(p);
+  }
+  return dias;
+}
+
 /**
  * Que entro entre dos respuestas del Resumen; null si nada. `vistos` son los ids
  * que ya se mostraron.

@@ -114,7 +114,8 @@ export function Segmented({ opciones, valor, onCambio, etiqueta, pestanas = fals
       role={pestanas ? "tablist" : "group"}
       aria-label={etiqueta}
       className={unir("seg", indicador && "con-indicador", ancho && "seg-ancho", className)}
-      style={ancho ? { gridTemplateColumns: `repeat(${opciones.length}, minmax(0, 1fr))` } : undefined}
+      // Iguales, salvo la que necesite mas sitio para su texto.
+      style={ancho ? { gridTemplateColumns: `repeat(${opciones.length}, minmax(min-content, 1fr))` } : undefined}
       onKeyDown={pestanas ? alTeclear : undefined}
     >
       {indicador && <span className="seg-indicador" style={indicador} aria-hidden="true" />}

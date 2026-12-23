@@ -4,49 +4,48 @@
  *   #/fiados        la lista de personas
  *   #/fiados/12     la ficha de una persona
  *
- * En escritorio la ficha se abre al lado de la lista; en el celular y la
- * tablet la reemplaza, con un enlace para volver.
+ * Cuando cabe, la ficha se abre al lado de la lista; si no, la reemplaza, con un
+ * enlace para volver.
  */
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { useApp } from "../App.jsx";
 import FichaDeudor from "../components/fiados/FichaDeudor.jsx";
-import { HojaFiado, PillDeuda } from "../components/fiados/Formularios.jsx";
+import { HojaFiado } from "../components/fiados/Formularios.jsx";
 import { BotonTema } from "../components/Navegacion.jsx";
 import { Aviso, BotonIcono, Button, Card, CampoBusqueda, CargandoCard, HeroCard, Segmented } from "../components/ui/index.jsx";
 import { Iconos } from "../components/ui/Iconos.jsx";
 import { useToast } from "../components/ui/Toast.jsx";
 import { useDescarga } from "../hooks/useDescarga.js";
 import { mensajeDeError } from "../lib/api.js";
+import { unir } from "../lib/clases.js";
 import { useFiados } from "../lib/consultas.js";
-import { clave, fechaBreve } from "../lib/fiados.js";
+import { clave, comoVa } from "../lib/fiados.js";
 import { pesos, plural } from "../lib/format.js";
 import { navegar } from "../lib/ruta.js";
 
 function Total({ totales, diasAtraso }) {
-  const hayAtraso = totales.atrasadas > 0;
+  const { personas, atrasadas } = totales;
   return (
     <HeroCard className="fiados-total" aria-labelledby="fiados-total-t">
       <div className="fiados-total-principal">
         <h2 id="fiados-total-t" className="hero-etiqueta">Te deben</h2>
         <span className="recaudado-monto num">{pesos(totales.saldo)}</span>
         <span className="fiados-total-nota">
-          {totales.personas ? `Entre ${plural(totales.personas, "persona", "personas")}.` : "Nadie te debe en este momento."}
+          {personas ? `Entre ${plural(personas, "persona", "personas")}` : "Nadie te debe en este momento."}
         </span>
       </div>
-      {totales.personas > 0 && (
+      {personas > 0 && (
         <dl className="fiados-total-datos">
           <div>
-            <dt>Más de {diasAtraso} días sin abonar</dt>
-            <dd className={"num" + (hayAtraso ? " fiados-atraso" : "")}>{pesos(totales.saldoAtrasado)}</dd>
-            <dd className="fiados-total-sub">{hayAtraso ? plural(totales.atrasadas, "persona", "personas") : "Nadie está atrasado"}</dd>
+            <dt>{atrasadas ? `${plural(atrasadas, "atrasada", "atrasadas")}, más de ${diasAtraso} días` : "Nadie está atrasado"}</dt>
+            <dd className={unir("num", atrasadas > 0 && "fiados-atraso")}>{pesos(totales.saldoAtrasado)}</dd>
           </div>
           <div>
-            <dt>Al día con sus abonos</dt>
+            <dt>{personas - atrasadas} al día con sus abonos</dt>
             <dd className="num">{pesos(totales.saldo - totales.saldoAtrasado)}</dd>
-            <dd className="fiados-total-sub">{plural(totales.personas - totales.atrasadas, "persona", "personas")}</dd>
           </div>
         </dl>
       )}
@@ -55,33 +54,25 @@ function Total({ totales, diasAtraso }) {
 }
 
 function FilaDeudor({ d, hoy, activa }) {
-  const debe = d.saldo > 0;
   return (
     <li>
-      <a className={"fila-tactil fila-deudor" + (activa ? " seleccionada" : "")} href={`#/fiados/${d.id}`} aria-current={activa ? "true" : undefined}>
+      <a className={unir("fila-tactil fila-deudor", activa && "seleccionada")} href={`#/fiados/${d.id}`} aria-current={activa ? "true" : undefined}>
         <span className="inicial" aria-hidden="true">{d.nombre.trim().charAt(0).toUpperCase()}</span>
         <span className="fila-tactil-textos">
           <span className="fila-tactil-titulo">{d.nombre}</span>
-          <span className="fila-tactil-sub">
-            {debe
-              ? `Desde ${fechaBreve(d.desde, hoy)} · ${d.ultimoAbono ? `abonó ${fechaBreve(d.ultimoAbono, hoy)}` : "sin abonos"}`
-              : d.ultimoAbono ? `Pagó todo · ${fechaBreve(d.ultimoAbono, hoy)}` : "Sin deuda"}
-          </span>
+          <span className={unir("fila-tactil-sub", d.atrasado && "fila-atrasada")}>{comoVa(d, hoy)}</span>
         </span>
-        <span className="fila-deudor-der">
-          <span className={"fila-tactil-monto num" + (debe ? "" : " tenue")}>{pesos(d.saldo)}</span>
-          <PillDeuda deudor={d} chica />
-        </span>
-        <Iconos.Derecha tam={16} className="chevron" />
+        {d.saldo > 0
+          ? <span className="fila-tactil-monto num">{pesos(d.saldo)}</span>
+          : <span className="fila-al-dia"><Iconos.Check tam={16} />Al día</span>}
       </a>
     </li>
   );
 }
 
 export default function Fiados() {
-  const { ruta, tamano, tema, slotAccion, slotSuperior } = useApp();
+  const { ruta, tamano, amplio, tema, slotAccion, slotSuperior } = useApp();
   const movil = tamano === "movil";
-  const escritorio = tamano === "escritorio";
   const { mostrar } = useToast();
   const consulta = useFiados();
   const datos = consulta.data;
@@ -91,6 +82,13 @@ export default function Fiados() {
   const [filtro, setFiltro] = useState("deben");
   const [nuevo, setNuevo] = useState(false);
   const [descargando, bajar] = useDescarga();
+
+  // Al abrirse la ficha la lista se angosta y la persona escogida cambia de sitio:
+  // que siga a la vista.
+  const zona = useRef(null);
+  useEffect(() => {
+    if (amplio && idAbierto) zona.current?.querySelector(".fila-deudor.seleccionada")?.scrollIntoView({ block: "nearest" });
+  }, [amplio, idAbierto]);
 
   const deudores = datos?.deudores || [];
   const q = clave(texto);
@@ -113,7 +111,7 @@ export default function Fiados() {
   const fiadoAnotado = (ficha) => {
     setNuevo(false);
     mostrar({ titulo: "Fiado anotado", texto: `${ficha.deudor.nombre} queda debiendo ${pesos(ficha.deudor.saldo)}` });
-    if (escritorio) navegar(`/fiados/${ficha.deudor.id}`);
+    if (amplio) navegar(`/fiados/${ficha.deudor.id}`);
   };
 
   const encabezado = !movil && (
@@ -137,10 +135,10 @@ export default function Fiados() {
           <Aviso tono="error" role="alert" titulo={mensajeDeError(consulta.error)}
             accion={<Button variante="secundario" onClick={() => consulta.refetch()}>Intentar de nuevo</Button>} />
         ) : (
-          <>
-            <CargandoCard hero className="fiados-total" etiqueta="Cargando los fiados" />
-            <CargandoCard forma="lista" filas={7} avatar />
-          </>
+          <div className="fiados">
+            <CargandoCard hero className="fiados-carga" etiqueta="Cargando los fiados" />
+            <CargandoCard forma="lista" filas={7} avatar={!movil} />
+          </div>
         )}
       </>
     );
@@ -191,8 +189,8 @@ export default function Fiados() {
     <HojaFiado abierto={nuevo} alCerrar={() => setNuevo(false)} deudores={deudores} hoy={hoy} alGuardar={fiadoAnotado} />
   );
 
-  // Celular y tablet: la ficha reemplaza la lista.
-  if (idAbierto && !escritorio) {
+  // Si no caben las dos, la ficha toma el sitio de la lista.
+  if (idAbierto && !amplio) {
     return (
       <>
         {encabezado}
@@ -205,18 +203,11 @@ export default function Fiados() {
   return (
     <>
       {encabezado}
-      <Total totales={totales} diasAtraso={diasAtraso} />
-
-      {idAbierto ? (
-        <div className="fila">
-          <div style={{ "--crece": 5, "--base": "380px" }}>{lista}</div>
-          <div style={{ "--crece": 4, "--base": "380px" }}>
-            <FichaDeudor key={idAbierto} id={idAbierto} alCerrar={() => navegar("/fiados")} />
-          </div>
-        </div>
-      ) : (
-        lista
-      )}
+      <div ref={zona} className={unir("fiados", idAbierto && "con-ficha")}>
+        {deudores.length > 0 && <Total totales={totales} diasAtraso={diasAtraso} />}
+        {lista}
+        {idAbierto && <FichaDeudor key={idAbierto} id={idAbierto} alCerrar={() => navegar("/fiados")} />}
+      </div>
 
       {hojaNuevo}
 

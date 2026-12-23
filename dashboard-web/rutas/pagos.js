@@ -116,7 +116,7 @@ function leerCursor(texto) {
   if (typeof texto !== "string" || !texto) return null;
   try {
     const [fechaHora, id] = Buffer.from(texto, "base64url").toString("utf8").split("|");
-    if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(fechaHora) || !/^\d+$/.test(id)) return null;
+    if (!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(fechaHora) || !/^-?\d+$/.test(id)) return null;
     return { fechaHora, id: Number(id) };
   } catch {
     return null;

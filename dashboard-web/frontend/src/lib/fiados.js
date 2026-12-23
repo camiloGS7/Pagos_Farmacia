@@ -1,12 +1,13 @@
 /** Ayudas de fiados y faltantes que no dependen de React. */
 
+import { ahoraBogota, diasEntre } from "./fechas.js";
 import { diaMes, pesos } from "./format.js";
 
 export const MEDIOS_ABONO = [
   { valor: "efectivo", etiqueta: "Efectivo" },
   { valor: "transferencia", etiqueta: "Transferencia" },
 ];
-export const NOMBRE_MEDIO = { efectivo: "Efectivo", transferencia: "Transferencia" };
+export const NOMBRE_ABONO = { efectivo: "Abono en efectivo", transferencia: "Abono por transferencia" };
 
 /** "  María   Pérez " -> "maria perez" (igual que claveTexto en el servidor). */
 export function clave(texto) {
@@ -36,6 +37,31 @@ export function haceDias(n) {
   if (n <= 0) return "hoy";
   if (n === 1) return "ayer";
   return `hace ${n} días`;
+}
+
+/** Lo unico que hay que saber de cada persona en la lista, con una sola fecha. */
+export function comoVa(d, hoy) {
+  if (d.saldo <= 0) return d.ultimoAbono ? `Pagó todo el ${fechaBreve(d.ultimoAbono, hoy)}` : "No debe nada";
+  if (d.atrasado) return `${d.diasSinAbonar} días sin abonar`;
+  // Un abono de antes de esta deuda es de otra que ya pago.
+  if (d.ultimoAbono >= d.desde) return `Abonó el ${fechaBreve(d.ultimoAbono, hoy)}`;
+  return `Debe desde el ${fechaBreve(d.desde, hoy)}`;
+}
+
+const PASOS = { pendiente: ["Anotado", "creadoEn"], pedido: ["Pedido", "pedidoEn"], recibido: ["Llegó", "recibidoEn"] };
+
+/**
+ * En que va un producto: { paso: "Pedido ayer", veces: "3 veces", quien: "Lo pidió
+ * un cliente: doña Marta" }. `veces` y `quien` son null cuando no dicen nada.
+ */
+export function comoVaProducto(f, hoy) {
+  const [verbo, campo] = PASOS[f.estado];
+  const dias = f[campo] && diasEntre(ahoraBogota(new Date(f[campo])).fecha, hoy) - 1;
+  return {
+    paso: `${verbo} ${haceDias(dias)}`.trim(),
+    veces: f.veces > 1 && f.estado !== "recibido" ? `${f.veces} veces` : null,
+    quien: [f.motivo === "cliente" && "Lo pidió un cliente", f.nota].filter(Boolean).join(": ") || null,
+  };
 }
 
 /**
