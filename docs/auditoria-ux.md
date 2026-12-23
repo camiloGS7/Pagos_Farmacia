@@ -2,7 +2,7 @@
 
 - **Fecha:** 23 de diciembre de 2026
 - **Versión revisada:** `06e03d0` (Fase 9). La compilación local produce los mismos archivos que la de producción.
-- **Estado:** Fases 1 y 2 terminadas. Los 52 puntos están resueltos en la rama `mejora-ux`, con un commit por etapa. Falta publicarla y probarla en un iPhone real.
+- **Estado:** Fases 1 y 2 terminadas. Los 52 puntos están resueltos, con un commit por etapa, y publicados el 23 de diciembre de 2026. Falta probarla en un iPhone real.
 
 Salvo que se indique otra cosa, las rutas parten de `dashboard-web/frontend/src/`. Los números de línea son los de la versión revisada: después de los cambios ya no coinciden.
 
@@ -47,6 +47,8 @@ Los segundos se estimaron igual que en «Las tres tareas clave».
 | Montos que se ven en pantalla | 969 de 974 siguen a la vista. De los otros 5, 4 son «Transferencia $ 0», que no decía nada, y 1 es un pago que en el iPhone pasó a «Ver los 30 de hoy» |
 | Fechas escritas a mano, en Pagos y en la gráfica, contra la API | 24 de 24 correctas |
 | Código del servidor | Cambió una línea: la del punto 12 |
+
+Ya publicada, se revisó con los datos reales y solo leyendo: 24 de 24 comprobaciones bien en iPhone, Full HD y 2K. El último pago, el total de hoy y el neto coinciden con la API, y las listas de 7 y 30 días llegan completas.
 
 ### Las medidas
 
