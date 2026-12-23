@@ -109,7 +109,7 @@ function Barras({ datos, lugar, activo, setActivo, altoMax }) {
   return (
     <div className="barras-caja" ref={caja}>
       <div className="barras-lienzo" style={{ minWidth: m.minCol ? n * (m.minCol + m.gap) : undefined }}>
-        <div className="barras" style={{ height: m.alto, gap: m.gap }} onMouseLeave={tactil ? undefined : () => setActivo(null)}>
+        <div className="barras" style={{ height: m.alto, "--separa": `${m.gap}px` }} onMouseLeave={tactil ? undefined : () => setActivo(null)}>
           {puntos.map((p, i) => {
             const alto = Math.max(3, Math.round((p.total / maximo) * m.altoBarra));
             const elegido = activo === i;
@@ -142,7 +142,7 @@ function Barras({ datos, lugar, activo, setActivo, altoMax }) {
             );
           })}
         </div>
-        <div className={unir("eje", n > 10 && "eje-fino")} aria-hidden="true" style={{ gap: m.gap }}>
+        <div className={unir("eje", n > 10 && "eje-fino")} aria-hidden="true">
           {puntos.map((p, i) => {
             const eje = ejeDe(p, i, n, unidad, lugar);
             return (

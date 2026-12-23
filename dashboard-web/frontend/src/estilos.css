@@ -307,6 +307,13 @@ tr.fila-nueva, .fila-nueva > .fila-tactil { animation: recien-llegado 3.6s ease-
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
 .barra-superior-acciones { display: flex; align-items: center; gap: 2px; }
+/* iPhone con la pantalla ampliada (320 px): el nombre de la seccion se lee
+   entero; si hay cuatro botones al lado, el que cede el sitio es el logo. */
+@media (max-width: 374px) {
+  .barra-superior { padding-right: 8px; gap: 8px; }
+  .barra-superior h1 { font-size: var(--n-fila); }
+  .barra-superior:has(.barra-superior-acciones > div > :nth-child(2)) .logo { display: none; }
+}
 
 /* Navegacion inferior (solo movil) */
 .barra-inferior {
@@ -574,13 +581,20 @@ tr.fila-nueva, .fila-nueva > .fila-tactil { animation: recien-llegado 3.6s ease-
 .campo-texto { width: 100%; }
 .campo-area { height: auto; min-height: 76px; padding: 12px 14px; line-height: 1.4; resize: vertical; }
 .campos-dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: start; }
-.campo-fecha { padding: 0 12px; }
+.campo-fecha { min-width: 0; padding: 0 12px; }
 .campo-fecha-ancho { width: 100%; }
+/* El iPhone le da a la fecha un ancho propio, que se sale de la columna, y centra el texto. */
+.campo-fecha::-webkit-date-and-time-value { text-align: left; }
+@supports (-webkit-touch-callout: none) { .campo-fecha { -webkit-appearance: none; appearance: none; } }
+@media (max-width: 374px) {
+  .campo-fecha { padding: 0 8px; }
+  .campos-dos { grid-template-columns: minmax(0, 1fr); }
+}
 .fechas { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
 .fechas label { display: flex; align-items: center; gap: 8px; font-size: var(--t-apoyo); font-weight: 600; color: var(--muted); }
 .fechas-nota { font-size: var(--t-apoyo); font-weight: 600; color: var(--warn-fg); }
 @media (max-width: 767px) {
-  .fechas { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .fechas { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; }
   .fechas label { flex-direction: column; align-items: stretch; gap: 6px; font-weight: 700; }
   .fechas .campo-fecha { width: 100%; }
   .fechas-nota { grid-column: 1 / -1; }
@@ -602,6 +616,8 @@ tr.fila-nueva, .fila-nueva > .fila-tactil { animation: recien-llegado 3.6s ease-
 .busqueda input { width: 100%; padding: 0 46px 0 42px; -webkit-appearance: none; appearance: none; }
 /* El navegador trae su propia X, de 15 px: se cambia por una que si se atina. */
 .busqueda input::-webkit-search-cancel-button { display: none; }
+/* Vacio y sin teclado no hay X ni tecla a la derecha: ese sitio es para el ejemplo. */
+@media (hover: none) { .busqueda input:placeholder-shown { padding-right: 14px; } }
 .busqueda-grande input { height: 48px; }
 .busqueda-limpiar {
   --encima: var(--raised); --hundido: var(--track); --presion: 0.9;
@@ -851,7 +867,8 @@ tr.fila-nueva, .fila-nueva > .fila-tactil { animation: recien-llegado 3.6s ease-
   text-align: left; text-decoration: none;
 }
 .fila-tactil-textos { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
-.fila-tactil-titulo { font-size: var(--t-texto); font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* El nombre completo es lo que se compara con el del cliente: antes otro renglon que puntos. */
+.fila-tactil-titulo { font-size: var(--t-texto); line-height: 1.35; font-weight: 700; overflow-wrap: anywhere; }
 .fila-tactil-sub { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-apoyo); color: var(--muted); min-width: 0; }
 .fila-tactil-monto { font-size: var(--n-fila); font-weight: 800; white-space: nowrap; }
 
@@ -1050,7 +1067,8 @@ tr.fila-nueva, .fila-nueva > .fila-tactil { animation: recien-llegado 3.6s ease-
 .barras-lienzo { display: flex; flex-direction: column; gap: 10px; padding-top: 8px; }
 .barras { position: relative; display: flex; align-items: flex-end; border-bottom: 1px solid var(--border-strong); }
 .barra-col {
-  position: relative; flex: 1; min-width: 0; height: 100%; padding: 0;
+  /* La separacion va por dentro: asi toda la franja responde, no solo la barra. */
+  position: relative; flex: 1; min-width: 0; height: 100%; padding: 0 calc(var(--separa) / 2);
   border: 0; border-radius: 6px; background: transparent;
   display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 6px;
   cursor: default;
@@ -1273,10 +1291,10 @@ section + section > .dia-titulo { border-top: 1px solid var(--track); }
 .egreso-form-campos > :last-child { flex: 1 1 160px; }
 .egreso-form-pie { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
 .egreso-form-botones { display: flex; gap: 8px; }
-.egreso { position: relative; isolation: isolate; display: flex; align-items: center; gap: 10px; min-height: 58px; border-top: 1px solid var(--track); }
+.egreso { position: relative; isolation: isolate; display: flex; align-items: center; gap: 10px; min-height: 58px; padding: 7px 0; border-top: 1px solid var(--track); }
 .egreso-nuevo::before { content: ""; position: absolute; inset: 2px -10px; z-index: -1; border-radius: 10px; animation: recien-llegado 1.8s ease-out; }
 .egreso-textos { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.egreso-concepto { font-size: var(--t-texto); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.egreso-concepto { font-size: var(--t-texto); line-height: 1.35; font-weight: 600; overflow-wrap: anywhere; }
 .egreso-medio-movil { font-size: var(--t-apoyo); color: var(--muted); }
 .egreso-medio { padding: 3px 9px; border-radius: 999px; background: var(--raised); border: 1px solid var(--border); color: var(--text-2); font-size: var(--t-etiqueta); font-weight: 600; }
 .egreso-monto { font-size: var(--n-fila); font-weight: 700; white-space: nowrap; }
@@ -1350,6 +1368,10 @@ section + section > .dia-titulo { border-top: 1px solid var(--track); }
 .barra-accion .btn-primario { font-weight: 800; }
 .barra-accion .campo-error { margin: 0; }
 .barra-accion-botones { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 374px) {
+  .barra-accion-botones .btn { padding: 0 8px; }
+  .barra-accion-botones .btn svg { display: none; }
+}
 
 /* Los dias (Dias.jsx). En lista: el dia, como quedo y su neto; debajo, de que esta hecho.
    "Cerrar este dia" tiene su propio renglon, salvo donde cabe arriba. */
@@ -1366,8 +1388,7 @@ section + section > .dia-titulo { border-top: 1px solid var(--track); }
   .dia-fila > .btn-pendiente { order: 0; margin-block: -6px 0; }
   .dia-datos { grid-template-columns: repeat(4, minmax(max-content, 1fr)); }
 }
-.dias-tabla :is(th, td) { padding-inline: 10px; }
-@container (min-width: 1100px) { .dias-tabla :is(th, td) { padding-inline: 16px; } }
+.dias-tabla :is(th, td) { padding-inline: clamp(6px, 0.95cqi, 16px); }
 .dias-tabla thead th { position: sticky; top: 0; z-index: 1; background: var(--surface); }
 .celda-dia { font-weight: 600; white-space: nowrap; }
 .tabla .btn-pendiente { margin-block: -6px; }
@@ -1473,7 +1494,6 @@ section + section > .dia-titulo { border-top: 1px solid var(--track); }
 .fila-deudor { scroll-margin-block: 72px; }
 .fila-deudor.seleccionada { --fondo: var(--sel-row); --encima: var(--sel-row); }
 /* Un nombre largo se lee completo: nadie se distingue por sus primeras letras. */
-.fila-deudor .fila-tactil-titulo { white-space: normal; overflow-wrap: anywhere; line-height: 1.35; }
 .fila-atrasada { font-weight: 600; color: var(--warn-fg); }
 .fila-al-dia { flex: none; display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--brand); }
 @media (max-width: 767px) { .fila-deudor .inicial { display: none; } }
@@ -1598,9 +1618,16 @@ section + section > .dia-titulo { border-top: 1px solid var(--track); }
 /* Faltantes. En el telefono, lo que falta primero. Con mas ancho, lo ya pedido y lo
    que llego van a la derecha, y desde 2000 px cada lista tiene su columna. */
 .faltantes, .faltantes-lado { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; align-items: start; gap: var(--hueco); }
-.anotar { display: flex; flex-direction: column; gap: 12px; }
+/* Lo decide el ancho de la tarjeta y no el de la ventana: a 1200 y a 2000 px la
+   pantalla es grande, pero esta columna no, y el producto quedaba en 120 px. */
+.anotar { display: flex; flex-direction: column; gap: 12px; container-type: inline-size; }
 .anotar-fila { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 10px; }
 .anotar-producto { grid-column: 1 / -1; }
+@container (min-width: 560px) {
+  .anotar-fila { grid-template-columns: minmax(0, 1fr) 190px auto; }
+  .anotar-producto { grid-column: auto; }
+}
+@media (max-width: 374px) { .anotar-fila input { padding: 0 10px; } }
 .anotar-pie { display: flex; flex-direction: column; gap: 10px; }
 .faltantes-card { padding-bottom: 6px; }
 .faltantes-acciones { display: flex; flex-wrap: wrap; gap: 8px; }
@@ -1625,8 +1652,6 @@ section + section > .dia-titulo { border-top: 1px solid var(--track); }
 .faltantes-pie { display: flex; justify-content: flex-end; padding: 6px 0 4px; border-top: 1px solid var(--track); }
 .faltantes-pie .btn { margin-right: -12px; }
 @media (min-width: 768px) {
-  .anotar-fila { grid-template-columns: minmax(0, 1fr) 190px auto; }
-  .anotar-producto { grid-column: auto; }
   .anotar-pie { flex-direction: row; flex-wrap: wrap; align-items: center; }
   .anotar-nota { flex: 1 1 260px; }
   .faltante { align-items: center; column-gap: 12px; }
