@@ -11,11 +11,11 @@ Que cambia frente a procesar_pagos.py:
                         Pensado para Railway.
 
 Por que pregunta en vez de usar IDLE (el "avisame cuando llegue algo" de IMAP):
-asi funcionaba antes, y Gmail avisaba tarde. Medido en diciembre de 2026 sobre
-79 pagos: el correo de Nequi llega a Gmail 1 segundo despues del pago, pero el
-pago quedaba en la base 21 segundos despues (hasta 50), y de vez en cuando el
-aviso se perdia y tocaba esperar 10 minutos. Cada pago deja en el log cuanto
-tardo desde que llego a Gmail, para poder comprobarlo.
+asi funcionaba antes, y Gmail avisaba tarde. El correo de Nequi llega a Gmail 1
+segundo despues del pago; medido con correos de prueba en diciembre de 2026,
+IDLE lo avisa a los 17 segundos (y hasta 46) y volver a abrir la bandeja lo ve
+a los 3. Cada pago deja en el log cuanto tardo desde que llego a Gmail, para
+poder comprobarlo.
 
 Toda la logica de parseo y de guardado se reutiliza de procesar_pagos.py por
 import: aqui no hay una segunda copia del parser que se pueda quedar atras el
@@ -83,14 +83,18 @@ HORA_ABRE, HORA_CIERRA = 6, 23  # hora de Colombia, con margen sobre el horario
 SEGUNDOS_REPASO = 2 * 60
 
 # Timeout de socket. Un comando contra un servidor que dejo de responder falla
-# en un minuto y entra al camino de reconexion, en vez de quedarse colgado.
-SEGUNDOS_TIMEOUT_SOCKET = 60
+# a los 15 segundos y entra al camino de reconexion, en vez de quedarse
+# colgado. Lo normal es que Gmail conteste en menos de uno.
+SEGUNDOS_TIMEOUT_SOCKET = 15
 
-# Reconexion: se empieza en 30 segundos y se va doblando hasta el tope. Si
-# Gmail esta rechazando conexiones, insistir cada 30 segundos para siempre solo
-# sirve para que nos empiece a bloquear.
-SEGUNDOS_REINTENTO = 30
+# Reconexion: el primer intento es casi inmediato, porque mientras no hay
+# conexion nadie ve los pagos. Si sigue fallando se va doblando hasta el tope:
+# insistirle a un Gmail que esta rechazando conexiones solo sirve para que nos
+# bloquee. La cuenta vuelve a empezar cuando una conexion aguanta un minuto, y
+# no apenas conecta: asi una falla que se repita no se vuelve un bucle.
+SEGUNDOS_REINTENTO = 1
 SEGUNDOS_REINTENTO_MAX = 5 * 60
+SEGUNDOS_ESTABLE = 60
 
 # Colombia no usa horario de verano desde 1993, asi que el desfase es fijo. Se
 # pone explicito porque Railway corre en UTC: sin esto los logs irian cinco
@@ -168,19 +172,25 @@ def conectar():
     return cliente
 
 
-def cerrar(cliente):
-    """Cierra la sesion sin estorbar: si ya estaba caida, da igual."""
+def cerrar(cliente, despedirse=True):
+    """Cierra la sesion sin estorbar: si ya estaba caida, da igual.
+
+    Tras un error va con despedirse=False: suelta el socket de una vez. El
+    logout espera la respuesta de un servidor que quizas ya no esta, y ese rato
+    se le suma a la demora del proximo pago.
+    """
     if cliente is None:
         return
-    try:
-        cliente.logout()
-    except Exception:
-        # Un logout sobre una conexion ya rota falla. No
-        # importa: lo unico que queda por hacer es soltar el socket.
+    if despedirse:
         try:
-            cliente.shutdown()
+            cliente.logout()
+            return
         except Exception:
             pass
+    try:
+        cliente.shutdown()
+    except Exception:
+        pass
 
 
 def buscar_recientes(cliente):
@@ -319,16 +329,16 @@ def revisar_bandeja(cliente, motivo, resueltos):
     que seguir escuchando los que vienen.
 
     'resueltos' es el conjunto de UIDs que ya se dieron por terminados desde
-    que se abrio esta conexion. Es solo una optimizacion para no volver a
-    bajar de Gmail los mismos correos en cada repaso: sin el, en estado
-    estable cada repaso descargaria todos los correos del dia completos (unos
-    16 KB cada uno) para terminar descubriendo que ya estaban todos.
+    que arranco el proceso. Es solo una optimizacion para no volver a bajar de
+    Gmail los mismos correos en cada repaso: sin el, en estado estable cada
+    repaso descargaria todos los correos del dia completos (unos 16 KB cada
+    uno) para terminar descubriendo que ya estaban todos.
 
     No es un mecanismo de "ya procesado" -- ese sigue siendo el UNIQUE en la
     base. La diferencia con la bandera de leido, que es justo lo que acabamos
     de dejar de usar, es que esto es nuestro: solo entra aqui un UID que esta
-    funcion dio por resuelto, nadie lo cambia desde un celular, y al
-    reconectar arranca vacio y se verifica todo otra vez contra Neon.
+    funcion dio por resuelto y nadie lo cambia desde un celular. Al arrancar el
+    proceso esta vacio y se verifica todo otra vez contra Neon.
     """
     uids = buscar_recientes(cliente)
     procesar_tanda(cliente, uids, motivo, resueltos)
@@ -337,7 +347,8 @@ def revisar_bandeja(cliente, motivo, resueltos):
 def procesar_tanda(cliente, uids, motivo, resueltos):
     """Procesa los correos de esa lista que no esten ya resueltos. Sin ninguno
     pendiente no toca la base: asi Neon se puede dormir entre pago y pago."""
-    nuevos = [uid for uid in uids if uid not in resueltos]
+    # Del mas nuevo al mas viejo: el que alguien esta esperando es el ultimo.
+    nuevos = sorted((uid for uid in uids if uid not in resueltos), reverse=True)
     if not nuevos:
         return
 
@@ -381,10 +392,15 @@ def de_pagos(cliente, desde, hasta):
 
     Se piden por numero y no con una busqueda por remitente: el buscador de
     Gmail puede tardar en enterarse de un correo que ya esta en la bandeja.
+
+    OJO: los numeros van en una lista. Un rango en texto ("10:12") es IMAP
+    valido, pero fetch de imapclient lo rechaza con ValueError al recibir la
+    respuesta. Asi estuvo el 23 de diciembre de 2026: cada pago tumbaba la
+    vigilancia y se demoraba 53 segundos en vez de 3.
     """
     llave = "BODY.PEEK[HEADER.FIELDS (FROM)]"
     encontrados = []
-    for uid, datos in cliente.fetch(f"{desde}:{hasta - 1}", [llave]).items():
+    for uid, datos in cliente.fetch(list(range(desde, hasta)), [llave]).items():
         cabecera = b"".join(v for k, v in datos.items() if k.startswith(b"BODY[HEADER")).lower()
         if REMITENTE_NEQUI.lower().encode() in cabecera or REMITENTE_BOLD.lower().encode() in cabecera:
             encontrados.append(uid)
@@ -396,14 +412,19 @@ def pausa_entre_miradas():
     return SEGUNDOS_ENTRE_MIRADAS if HORA_ABRE <= hora < HORA_CIERRA else SEGUNDOS_ENTRE_MIRADAS_NOCHE
 
 
-def vigilar(cliente):
+def vigilar(cliente, memoria):
     """Bucle de vigilancia. Solo sale lanzando: o se cayo la conexion, o nos
     pidieron parar.
+
+    'memoria' la guarda quien llama y sobrevive a las reconexiones: si no, cada
+    corte obligaria a releer todos los correos del dia antes de volver a
+    vigilar (unos 10 segundos un dia movido).
     """
-    # UIDs ya resueltos, solo mientras viva esta conexion. Al reconectar
-    # arranca vacio a proposito: una conexion nueva vuelve a contrastar toda
-    # la ventana contra Neon, sin fiarse de nada que quedara en memoria.
-    resueltos = set()
+    # Un UID solo identifica un correo mientras no cambie UIDVALIDITY. Si Gmail
+    # la cambia, los numeros empiezan de nuevo y lo recordado no sirve: podria
+    # hacer pasar por resuelto un pago que nadie ha visto.
+    numeracion = cliente.select_folder("INBOX")[b"UIDVALIDITY"]
+    resueltos = memoria.setdefault(numeracion, set())
 
     # El numero se toma ANTES del primer repaso: lo que entre mientras tanto
     # queda por encima y lo ve la primera mirada.
@@ -434,37 +455,47 @@ def pide_calma(error):
     return any(p in texto for p in ("OVERQUOTA", "THROTTLED", "BANDWIDTH", "TOO MANY"))
 
 
+def clave_mala(error):
+    """True si Gmail rechazo la clave. Un "error temporal" o un "demasiadas
+    conexiones" tambien llegan como LoginError, y esos si se reintentan: antes
+    apagaban el lector."""
+    texto = str(error).upper()
+    return any(p in texto for p in ("AUTHENTICATIONFAILED", "INVALID CREDENTIALS", "WEB BROWSER", "APPLICATION-SPECIFIC"))
+
+
 def bucle_principal():
     espera = SEGUNDOS_REINTENTO
+    memoria = {}  # numeracion de la bandeja -> UIDs ya resueltos
     while True:
         cliente = None
+        inicio = time.monotonic()
         try:
             cliente = conectar()
-            espera = SEGUNDOS_REINTENTO  # conexion buena: se reinicia el backoff
-            vigilar(cliente)
+            vigilar(cliente, memoria)
 
         except ParadaSolicitada:
             cerrar(cliente)
             raise
 
-        except LoginError as error:
-            # Credenciales malas: reintentar cada 30 segundos no las va a
-            # arreglar, y Google empieza a bloquear la cuenta por los intentos
-            # fallidos. Mejor morir con el motivo claro en el log.
-            cerrar(cliente)
-            raise SystemExit(
-                f"Gmail rechazo el login ({error}). Revisa GMAIL_ACCOUNT y "
-                f"GMAIL_APP_PASSWORD: la contrasena de aplicacion se revoca sola "
-                f"si cambias la clave de la cuenta."
-            )
-
         except Exception as error:
+            if isinstance(error, LoginError) and clave_mala(error):
+                # Credenciales malas: reintentar no las va a arreglar, y Google
+                # empieza a bloquear la cuenta por los intentos fallidos. Mejor
+                # morir con el motivo claro en el log.
+                cerrar(cliente)
+                raise SystemExit(
+                    f"Gmail rechazo el login ({error}). Revisa GMAIL_ACCOUNT y "
+                    f"GMAIL_APP_PASSWORD: la contrasena de aplicacion se revoca sola "
+                    f"si cambias la clave de la cuenta."
+                )
             # Cae aqui cualquier cosa que corte la vigilancia: Gmail cerro la
             # conexion, se fue la red, o Neon no contesto. El traceback
             # completo queda en el log; el camino a seguir es el mismo en
             # todos los casos, reconectar de cero.
             logging.exception("Se corto la vigilancia.")
-            cerrar(cliente)
+            cerrar(cliente, despedirse=False)
+            if time.monotonic() - inicio >= SEGUNDOS_ESTABLE:
+                espera = SEGUNDOS_REINTENTO
             if pide_calma(error):
                 espera = SEGUNDOS_REINTENTO_MAX
             logging.info("Reconecto en %d segundo(s).", espera)
