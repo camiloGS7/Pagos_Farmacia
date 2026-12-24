@@ -14,6 +14,7 @@ import re
 import socketserver
 import threading
 import unittest
+from contextlib import contextmanager
 from unittest import mock
 
 for variable in ("GMAIL_ACCOUNT", "GMAIL_APP_PASSWORD", "NEON_CONEXION_STR"):
@@ -226,6 +227,85 @@ class Guardar(ConBandeja):
     def test_sin_correos_pendientes_no_abre_la_base(self):
         with mock.patch.object(ep, "base_de_datos", side_effect=AssertionError("abrio la base")):
             ep.procesar_tanda(None, [1, 2], "repaso", {1, 2})
+
+
+class AvisarALaApp(ConBandeja):
+    """El pago sale en pantalla antes de quedar en la base, sin estorbarle."""
+
+    def setUp(self):
+        super().setUp()
+        self.pasos, self.ya, self.falla = [], set(), []
+        anotar = self.pasos.append
+        self.app = mock.Mock(activo=True)
+        self.app.llego.side_effect = lambda d: anotar(f"avisar {d['Número de transacción']}") or True
+        self.app.guardado.side_effect = lambda n=None: anotar(f"avisar que se guardo {n}")
+
+        @contextmanager
+        def base():
+            anotar("abrir la base")
+            yield mock.MagicMock()
+
+        def guardar(_base, datos):
+            if self.falla:
+                raise self.falla.pop()
+            anotar(f"guardar {datos['Número de transacción']}")
+            return True
+
+        for objeto, nombre, valor in ((ep, "app", self.app), (ep, "base_de_datos", base), (ep, "guardar_transaccion", guardar),
+                                      (ep, "numeros_ya_guardados", lambda _: self.ya), (ep.bold, "tablas_listas", lambda _: True),
+                                      (ep.bold, "ids_ya_guardados", lambda _: set()),
+                                      (ep.bold, "procesar_mensaje", lambda *_: (True, anotar("guardar datafono") is None))):
+            parche = mock.patch.object(objeto, nombre, valor)
+            parche.start()
+            self.addCleanup(parche.stop)
+
+    def test_avisa_antes_de_abrir_la_base(self):
+        b = self.bandeja({3: {100: correo(ep.REMITENTE_NEQUI, "M1"), 101: correo(ep.REMITENTE_NEQUI, "M2")}})
+        self.vigilar(b, 5)
+        self.assertEqual(self.pasos, ["avisar M2", "avisar M1", "abrir la base", "guardar M2", "avisar que se guardo M2",
+                                      "guardar M1", "avisar que se guardo M1"])
+        self.assertEqual((sorted(b.bajados), b.leidos), ([100, 101], {100, 101}), "cada correo se baja una sola vez")
+
+    def test_al_conectar_le_pregunta_primero_a_la_base(self):
+        self.ya.add("M1")
+        b = self.bandeja({0: {100: correo(ep.REMITENTE_NEQUI, "M1"), 101: correo(ep.REMITENTE_NEQUI, "M2")}})
+        self.vigilar(b, 3)
+        self.assertEqual(self.pasos, ["abrir la base", "guardar M2", "avisar que se guardo M2"])
+
+    def test_el_datafono_avisa_cuando_ya_quedo_guardado(self):
+        b = self.bandeja({3: {100: correo(ep.REMITENTE_BOLD)}})
+        self.vigilar(b, 5)
+        self.assertEqual(self.pasos, ["abrir la base", "guardar datafono", "avisar que se guardo None"])
+
+    def test_si_el_aviso_falla_el_pago_se_guarda_igual(self):
+        self.app.llego.side_effect = RuntimeError("algo raro")
+        b = self.bandeja({3: {100: correo(ep.REMITENTE_NEQUI, "M1")}})
+        self.vigilar(b, 5)
+        self.assertEqual((self.pasos, b.leidos), (["abrir la base", "guardar M1", "avisar que se guardo M1"], {100}))
+
+    def test_un_pago_que_ya_estaba_no_queda_como_pendiente(self):
+        self.ya.add("M1")
+        b = self.bandeja({3: {100: correo(ep.REMITENTE_NEQUI, "M1")}})
+        self.vigilar(b, 5)
+        self.app.ya_estaba.assert_called_once_with("M1")
+        self.assertEqual((self.pasos, b.leidos), (["avisar M1", "abrir la base"], {100}))
+
+    def test_si_no_se_pudo_guardar_no_dice_que_si(self):
+        self.falla.append(RuntimeError("base caida"))
+        b = self.bandeja({3: {100: correo(ep.REMITENTE_NEQUI, "M1")}})
+        self.vigilar(b, 5)
+        self.assertEqual((self.pasos, b.leidos), (["avisar M1", "abrir la base"], set()))
+
+    def test_dice_que_sigue_aqui_en_cada_mirada(self):
+        self.vigilar(self.bandeja({}), 5)
+        self.assertGreaterEqual(self.app.sigo_aqui.call_count, 4)
+
+    def test_sin_app_url_todo_es_como_antes(self):
+        self.app.activo = False
+        b = self.bandeja({3: {100: correo(ep.REMITENTE_NEQUI, "M1")}})
+        self.vigilar(b, 5)
+        self.app.llego.assert_not_called()
+        self.assertEqual(self.pasos[:2], ["abrir la base", "guardar M1"])
 
 
 class Reconectar(unittest.TestCase):

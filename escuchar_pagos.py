@@ -17,6 +17,11 @@ IDLE lo avisa a los 17 segundos (y hasta 46) y volver a abrir la bandeja lo ve
 a los 3. Cada pago deja en el log cuanto tardo desde que llego a Gmail, para
 poder comprobarlo.
 
+Y por que le avisa a la app antes de guardar: Neon se duerme entre pago y pago,
+y despertarlo toma cerca de un segundo. El que esta esperando el pago en el
+mostrador lo ve apenas se lee el correo; guardarlo viene despues y es igual que
+siempre (avisos.py).
+
 Toda la logica de parseo y de guardado se reutiliza de procesar_pagos.py por
 import: aqui no hay una segunda copia del parser que se pueda quedar atras el
 dia que Nequi cambie la plantilla del correo.
@@ -34,6 +39,8 @@ registro es el UNIQUE en numero_transaccion, nunca la bandera de leido.
 Requiere las mismas tres variables que procesar_pagos.py (GMAIL_ACCOUNT,
 GMAIL_APP_PASSWORD, NEON_CONEXION_STR). En Railway se configuran como
 variables del servicio; en tu computador salen del .env de esta carpeta.
+La cuarta, APP_URL (la direccion de la app), prende los avisos directos; sin
+ella el lector solo guarda y la app se entera por la base.
 
 Uso:
     pip install -r requirements.txt
@@ -42,6 +49,7 @@ Uso:
 
 import email
 import logging
+import os
 import signal
 import sys
 import time
@@ -53,6 +61,7 @@ from imapclient import SEEN, IMAPClient
 from imapclient.exceptions import LoginError
 
 import bold
+from avisos import Avisador
 from procesar_pagos import (
     APP_PASSWORD,
     CONEXION_STR,
@@ -82,6 +91,9 @@ HORA_ABRE, HORA_CIERRA = 6, 23  # hora de Colombia, con margen sobre el horario
 # correo que la mirada rapida se hubiera saltado.
 SEGUNDOS_REPASO = 2 * 60
 
+# El motivo de la tanda que trae la mirada rapida (los otros: "al conectar" y "repaso").
+CORREO_NUEVO = "correo nuevo"
+
 # Timeout de socket. Un comando contra un servidor que dejo de responder falla
 # a los 15 segundos y entra al camino de reconexion, en vez de quedarse
 # colgado. Lo normal es que Gmail conteste en menos de uno.
@@ -101,6 +113,10 @@ SEGUNDOS_ESTABLE = 60
 # horas adelante de la hora de la farmacia y comparar un log con un pago seria
 # un ejercicio de aritmetica mental.
 ZONA_COLOMBIA = timezone(timedelta(hours=-5))
+
+
+# Por aqui se le cuenta a la app en que va el lector. Sin APP_URL no hace nada.
+app = Avisador(os.environ.get("APP_URL"), CONEXION_STR)
 
 
 class ParadaSolicitada(Exception):
@@ -234,15 +250,45 @@ def cuerpo_crudo(respuesta):
     return None
 
 
-def anotar_demora(uid, respuesta):
+def leer_correo(cliente, uid):
+    """Baja un correo sin marcarlo como leido: (respuesta, mensaje), o None si
+    el servidor no lo entrego."""
+    respuesta = cliente.fetch([uid], ["BODY.PEEK[]", "INTERNALDATE"]).get(uid)
+    crudo = cuerpo_crudo(respuesta) if respuesta else None
+    return None if crudo is None else (respuesta, email.message_from_bytes(crudo))
+
+
+def anotar_demora(uid, respuesta, donde):
     """Deja en el log cuantos segundos pasaron entre que el correo llego a
-    Gmail (INTERNALDATE) y que quedo en la base."""
+    Gmail (INTERNALDATE) y que quedo en la app o en la base."""
     llego = respuesta.get(b"INTERNALDATE")
     if llego:
-        logging.info("UID %s en la base %.0f s despues de llegar a Gmail.", uid, time.time() - llego.timestamp())
+        logging.info("UID %s en la %s %.0f s despues de llegar a Gmail.", uid, donde, time.time() - llego.timestamp())
 
 
-def procesar_correo(cliente, conexion_db, uid, ya_guardados, ya_bold=None):
+def leer_y_avisar(cliente, uids):
+    """Lee los correos que acaban de llegar y le cuenta a la app los pagos que
+    traen, ANTES de abrir la base: si Neon estaba dormido, despertarlo toma
+    cerca de un segundo que nadie en el mostrador tiene por que esperar.
+
+    Devuelve lo que leyo, para no volver a bajarlo. Si algo falla aqui no se
+    pierde nada: ese correo se vuelve a leer al guardarlo, que es lo que cuenta.
+    """
+    leidos = {}
+    for uid in uids:
+        try:
+            leidos[uid] = leido = leer_correo(cliente, uid)
+            if leido is None or bold.es_de_bold(leido[1]):
+                continue
+            html = extraer_html(leido[1])
+            if html and app.llego(extraer_datos(html)):
+                anotar_demora(uid, leido[0], "app")
+        except Exception:
+            logging.exception("No se pudo avisar del correo UID %s; sigue el camino de siempre.", uid)
+    return leidos
+
+
+def procesar_correo(cliente, conexion_db, uid, ya_guardados, ya_bold=None, leido=None):
     """Guarda el pago de un correo y lo marca como leido. Devuelve True si ya
     no hay nada mas que hacer con el; False si vale la pena reintentarlo en el
     proximo repaso.
@@ -263,14 +309,15 @@ def procesar_correo(cliente, conexion_db, uid, ya_guardados, ya_bold=None):
     ya quedo cobrado, y mantiene el mismo comportamiento de procesar_pagos.py.
     El orden (marcar solo despues de guardar) tambien se mantiene: asi lo que
     ves sin leer en el telefono es de verdad lo que nadie pudo registrar.
+
+    'leido' es el correo si leer_y_avisar ya lo bajo.
     """
-    respuesta = cliente.fetch([uid], ["BODY.PEEK[]", "INTERNALDATE"]).get(uid)
-    crudo = cuerpo_crudo(respuesta) if respuesta else None
-    if crudo is None:
+    leido = leido or leer_correo(cliente, uid)
+    if leido is None:
         logging.warning("No se pudo traer el correo UID %s; queda sin leer.", uid)
         return False
 
-    mensaje = email.message_from_bytes(crudo)
+    respuesta, mensaje = leido
     asunto = asunto_de(mensaje)
 
     # Datafono. ya_bold es None si la base aun no tiene las tablas de Bold
@@ -281,7 +328,8 @@ def procesar_correo(cliente, conexion_db, uid, ya_guardados, ya_bold=None):
             return False
         resuelto, guardado = bold.procesar_mensaje(conexion_db, mensaje, asunto, ya_bold)
         if guardado:
-            anotar_demora(uid, respuesta)
+            app.guardado()
+            anotar_demora(uid, respuesta, "base")
         if resuelto:
             cliente.add_flags([uid], [SEEN])
         else:
@@ -316,14 +364,17 @@ def procesar_correo(cliente, conexion_db, uid, ya_guardados, ya_bold=None):
     # leidos tambien, sin este atajo cada ciclo intentaria reinsertar todos los
     # pagos del dia para que el UNIQUE los rebote uno por uno: cientos de
     # escrituras fallidas por hora contra Neon, para nada.
-    if datos.get("Número de transacción") in ya_guardados:
+    numero = datos.get("Número de transacción")
+    if numero in ya_guardados:
+        app.ya_estaba(numero)
         cliente.add_flags([uid], [SEEN])
         return True
 
     # guardar_transaccion devuelve True tambien cuando el pago ya estaba en la
     # base (choca contra el UNIQUE): ya quedo procesado, se puede marcar igual.
     if guardar_transaccion(conexion_db, datos):
-        anotar_demora(uid, respuesta)
+        app.guardado(numero)
+        anotar_demora(uid, respuesta, "base")
         cliente.add_flags([uid], [SEEN])
         return True
 
@@ -363,6 +414,10 @@ def procesar_tanda(cliente, uids, motivo, resueltos):
     logging.info(
         "%d correo(s) por revisar (%s).", len(nuevos), motivo
     )
+    # Solo con los que acaban de llegar. Al conectar puede haber decenas, casi
+    # todos ya guardados: ahi es mejor preguntarle primero a la base.
+    leidos = leer_y_avisar(cliente, nuevos) if app.activo and motivo == CORREO_NUEVO else {}
+
     with base_de_datos() as conexion_db:
         # Una sola consulta para saber que pagos ya estan en Neon, en vez de un
         # INSERT por correo que el UNIQUE tenga que rebotar.
@@ -372,7 +427,7 @@ def procesar_tanda(cliente, uids, motivo, resueltos):
             logging.warning("Faltan las tablas del datafono (npm run migrar); los correos de Bold esperan.")
         for uid in nuevos:
             try:
-                if procesar_correo(cliente, conexion_db, uid, ya_guardados, ya_bold):
+                if procesar_correo(cliente, conexion_db, uid, ya_guardados, ya_bold, leidos.get(uid)):
                     resueltos.add(uid)
             except Exception:
                 # Un correo raro no puede tumbar el proceso. Queda el detalle
@@ -449,12 +504,14 @@ def vigilar(cliente, memoria):
 
         ahora_va = siguiente_uid(cliente)
         if ahora_va > proximo:
-            procesar_tanda(cliente, de_pagos(cliente, proximo, ahora_va), "correo nuevo", resueltos)
+            procesar_tanda(cliente, de_pagos(cliente, proximo, ahora_va), CORREO_NUEVO, resueltos)
             proximo = ahora_va
 
         if time.monotonic() - ultimo_repaso >= SEGUNDOS_REPASO:
             revisar_bandeja(cliente, "repaso", resueltos)
             ultimo_repaso = time.monotonic()
+
+        app.sigo_aqui()
 
 
 def pide_calma(error):
