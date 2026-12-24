@@ -100,14 +100,28 @@ test("montoBuscado: solo si lo escrito es un monto", () => {
 });
 
 test("juntarPagos: sin repetir y lo mas reciente primero", () => {
-  const viejo = { ...andrea, id: 1, fechaHora: "2026-12-22 08:00:00" };
-  const nuevo = { ...andrea, id: 2, fechaHora: "2026-12-22 16:00:00" };
+  const viejo = { ...andrea, id: 1, numero: "M1", fechaHora: "2026-12-22 08:00:00" };
+  const nuevo = { ...andrea, id: 2, numero: "M2", fechaHora: "2026-12-22 16:00:00" };
   assert.deepEqual(juntarPagos([viejo], undefined, [nuevo, viejo]).map((p) => p.id), [2, 1]);
+});
+
+test("un pago que se ve antes de guardarse es el mismo cuando ya tiene id", () => {
+  const llegando = { ...andrea, id: null };
+  assert.deepEqual(juntarPagos([llegando, maria], [andrea, maria]).map((p) => p.id), [maria.id, andrea.id], "una sola vez, y vale el guardado");
+  assert.equal(juntarPagos([maria, llegando])[0], llegando, "a la misma hora, el que apenas llega va primero");
+
+  // Se avisa cuando llega; que despues quede guardado no es otro pago.
+  const antes = { fecha: "2026-12-22", pagos: 1, total: 5000, ultimos: [maria] };
+  const vistos = new Set([maria.numero]);
+  const llega = { ...antes, pagos: 2, total: 53500, ultimos: [llegando, maria] };
+  assert.deepEqual([loNuevo(vistos, antes, llega).cuantos, loNuevo(vistos, antes, llega).total], [1, 48500]);
+  vistos.add(llegando.numero);
+  assert.equal(loNuevo(vistos, llega, { ...llega, ultimos: [andrea, maria] }), null);
 });
 
 test("loNuevo: cuenta aunque hayan llegado mas de los cinco que manda la API", () => {
   const antes = { fecha: "2026-12-22", pagos: 22, total: 1000000, ultimos: [andrea] };
-  const vistos = new Set([andrea.id]);
+  const vistos = new Set([andrea.numero]);
   assert.equal(loNuevo(vistos, antes, antes), null);
 
   const uno = loNuevo(vistos, antes, { ...antes, pagos: 23, total: 1005000, ultimos: [maria, andrea] });
@@ -121,6 +135,30 @@ test("loNuevo: cuenta aunque hayan llegado mas de los cinco que manda la API", (
   assert.deepEqual([demorado.pagos.length, demorado.cuantos, demorado.total], [0, 1, 45000]);
 
   // Al dia siguiente la cuenta empieza de cero.
-  const manana = loNuevo(vistos, antes, { fecha: "2026-12-23", pagos: 1, total: 5000, ultimos: [maria, andrea] });
+  const temprano = { ...maria, fechaHora: "2026-12-23 07:10:00" };
+  const manana = loNuevo(vistos, antes, { fecha: "2026-12-23", pagos: 1, total: 5000, ultimos: [temprano, andrea] });
   assert.deepEqual([manana.cuantos, manana.total], [1, 5000]);
+
+  // Uno de anoche que entra pasada la medianoche no suma en el dia, pero se avisa.
+  const anoche = loNuevo(vistos, antes, { fecha: "2026-12-23", pagos: 0, total: 0, ultimos: [ivan, andrea] });
+  assert.deepEqual([anoche.cuantos, anoche.total, anoche.pagos[0].id], [1, 103000, ivan.id]);
+});
+
+test("loNuevo: uno que ya se conto y no cupo en los ultimos no se avisa otra vez", () => {
+  // Seis en el mismo segundo: el sexto se cuenta y no se ve. Al guardarse cambia
+  // el orden del empate, se asoma, y el dia sigue teniendo los mismos seis.
+  const seis = Array.from({ length: 6 }, (_, i) => pago(1000 * (i + 1), `Cliente ${i}`));
+  const antes = { fecha: "2026-12-22", pagos: 10, total: 80000, ultimos: [andrea] };
+  const vistos = new Set([andrea.numero]);
+  const llegan = { ...antes, pagos: 16, total: 101000, ultimos: seis.slice(0, 5) };
+  assert.deepEqual([loNuevo(vistos, antes, llegan).cuantos, loNuevo(vistos, antes, llegan).total], [6, 21000]);
+  llegan.ultimos.forEach((p) => vistos.add(p.numero));
+
+  const guardados = { ...llegan, ultimos: seis.slice(1) };
+  assert.equal(loNuevo(vistos, llegan, guardados), null);
+
+  // Si a la vez entra otro de verdad, se avisa ese y con su monto.
+  const otro = pago(7000, "Otro", "Nequi", { id: null });
+  const conOtro = loNuevo(vistos, llegan, { ...llegan, pagos: 17, total: 108000, ultimos: [otro, ...seis.slice(2)] });
+  assert.deepEqual([conOtro.cuantos, conOtro.total, conOtro.pagos], [1, 7000, [otro]]);
 });

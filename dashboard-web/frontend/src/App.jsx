@@ -48,14 +48,13 @@ function textoDeLlegada({ pagos: [p], cuantos }) {
 
 /**
  * Avisa cuando entra un pago nuevo: aviso flotante, sonido (si esta activado) y
- * recarga de las listas que lo muestran. Compara contra los pagos ya vistos;
- * la primera carga no avisa nada. No se puede comparar "el id mas alto": los
- * del datafono llegan con id negativo (vista v_pagos).
+ * recarga de las listas que lo muestran. Compara contra los pagos ya vistos, por
+ * numero de transaccion (lib/pagos.js); la primera carga no avisa nada.
  *
  * Si llega otro mientras el aviso sigue a la vista, se suman en el mismo: asi
  * ninguno se pierde en una racha. Tocarlo abre el pago, o la lista si son varios.
  *
- * Devuelve los ids recien llegados, para resaltarlos en las listas.
+ * Devuelve los numeros de los recien llegados, para resaltarlos en las listas.
  */
 const NINGUNO = new Set();
 const AVISO_PAGO = "pago";
@@ -80,9 +79,9 @@ function useAvisoPagoNuevo(resumen, sonido, verPago) {
     const antes = anterior.current;
     anterior.current = resumen;
     const llegaron = antes && loNuevo(vistos.current, antes, resumen);
-    resumen.ultimos.forEach((p) => vistos.current.add(p.id));
+    resumen.ultimos.forEach((p) => vistos.current.add(p.numero));
     if (!llegaron) return;
-    setRecienLlegados((ids) => new Set([...ids, ...llegaron.pagos.map((p) => p.id)]));
+    setRecienLlegados((numeros) => new Set([...numeros, ...llegaron.pagos.map((p) => p.numero)]));
 
     const previo = aLaVista(AVISO_PAGO) && enElAviso.current;
     const llegada = previo

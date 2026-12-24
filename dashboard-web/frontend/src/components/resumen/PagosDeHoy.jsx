@@ -61,7 +61,7 @@ function Recientes({ pagos, cuantosHoy, hoy, minutos, nuevos, alTocar }) {
           <>
             <h3 className="recientes-titulo">{deAyer ? "Los últimos de ayer" : "Los últimos"}</h3>
             <ul className="lista-filas">
-              {anteriores.map((p) => <FilaPago key={p.id} pago={p} cuando={deAyer ? hora24(p.fechaHora) : horaDeFila(p, hoy)} alTocar={alTocar} />)}
+              {anteriores.map((p) => <FilaPago key={p.numero} pago={p} cuando={deAyer ? hora24(p.fechaHora) : horaDeFila(p, hoy)} alTocar={alTocar} />)}
             </ul>
             <a className="btn btn-enlace recientes-todos" href={`#/pagos?periodo=${deAyer ? "ayer" : "7d"}`}>
               {deAyer ? "Ver los de ayer" : "Ver los de la semana"}
@@ -76,11 +76,11 @@ function Recientes({ pagos, cuantosHoy, hoy, minutos, nuevos, alTocar }) {
   const total = Math.max(cuantosHoy, deHoy.length);
   return (
     <>
-      <Ultimo key={ultimo.id} pago={ultimo} cuando={cuandoLlego(ultimo.fechaHora, hoy, minutos)} nuevo={nuevos.has(ultimo.id)} alTocar={alTocar} />
+      <Ultimo key={ultimo.numero} pago={ultimo} cuando={cuandoLlego(ultimo.fechaHora, hoy, minutos)} nuevo={nuevos.has(ultimo.numero)} alTocar={alTocar} />
       {resto.length > 0 && (
         <ul className="lista-filas recientes">
           {resto.slice(0, RECIENTES).map((p) => (
-            <FilaPago key={p.id} pago={p} cuando={hora24(p.fechaHora)} nuevo={nuevos.has(p.id)} alTocar={alTocar} />
+            <FilaPago key={p.numero} pago={p} cuando={hora24(p.fechaHora)} nuevo={nuevos.has(p.numero)} alTocar={alTocar} />
           ))}
         </ul>
       )}
@@ -117,10 +117,10 @@ function Resultados({ resultado, monto, hoy, caben, nuevos, alTocar }) {
       <ul className="lista-filas">
         {visibles.map((p) => (
           <FilaPago
-            key={p.id}
+            key={p.numero}
             pago={p}
             cuando={horaDeFila(p, hoy)}
-            nuevo={nuevos.has(p.id)}
+            nuevo={nuevos.has(p.numero)}
             // El chulo es un "si": solo cuando es ese, es de hoy y no hay otro igual.
             marcado={tipo === "seguro" && dia === "hoy" && pagos.length === 1}
             detalle={tipo === "referencia" && p.referencia ? `Ref. ${p.referencia}` : undefined}

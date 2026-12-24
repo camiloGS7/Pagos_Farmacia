@@ -68,10 +68,10 @@ function Tabla({ dias, hoy, actual, nuevos, alTocar }) {
             const b = banco(p.banco);
             // Se toca la fila entera; con el teclado, el nombre es su unica parada.
             return (
-              <tr key={p.id} className={unir("tabla-fila-accion", p.id === actual && "seleccionada", nuevos.has(p.id) && "fila-nueva")} onClick={() => alTocar(p.id)}>
+              <tr key={p.numero} className={unir("tabla-fila-accion", p.numero === actual && "seleccionada", nuevos.has(p.numero) && "fila-nueva")} onClick={() => alTocar(p.numero)}>
                 <td className="celda-hora">{hora24(p.fechaHora)}</td>
                 <td>
-                  <button type="button" className="nombre-btn" aria-current={p.id === actual ? "true" : undefined}>{p.pagador || "Sin nombre"}</button>
+                  <button type="button" className="nombre-btn" aria-current={p.numero === actual ? "true" : undefined}>{p.pagador || "Sin nombre"}</button>
                   <span className="nombre-ref mono">{referenciaDe(p)}</span>
                 </td>
                 <td><span className="banco-etiqueta"><Punto color={b.color} />{b.label}</span></td>
@@ -91,7 +91,7 @@ function Lista({ dias, hoy, nuevos, alTocar }) {
     <section key={dia} aria-labelledby={dias.length > 1 ? `dia-${dia}` : undefined}>
       {dias.length > 1 && <h2 id={`dia-${dia}`} className="dia-titulo">{nombreDia(dia, hoy)}</h2>}
       <ul className="lista-filas">
-        {pagos.map((p) => <FilaPago key={p.id} pago={p} cuando={hora24(p.fechaHora)} nuevo={nuevos.has(p.id)} alTocar={() => alTocar(p.id)} />)}
+        {pagos.map((p) => <FilaPago key={p.numero} pago={p} cuando={hora24(p.fechaHora)} nuevo={nuevos.has(p.numero)} alTocar={() => alTocar(p.numero)} />)}
       </ul>
     </section>
   ));
@@ -177,7 +177,7 @@ export default function Pagos() {
   const dias = useMemo(() => porDia(pagos), [pagos]);
   const bancos = useMemo(() => agruparBancos(primera?.bancos), [primera]);
   const cuenta = primera?.resumen;
-  const elegido = pagos.find((p) => p.id === tocado) || null;
+  const elegido = pagos.find((p) => p.numero === tocado) || null;
   const enPanel = amplio ? elegido || pagos[0] : null;
 
   // Un banco junta los nombres con que lo mandan los correos ("Nu", "Nubank"), y no
@@ -256,7 +256,7 @@ export default function Pagos() {
                 </p>
                 {movil
                   ? <Lista dias={dias} hoy={hoy} nuevos={recienLlegados} alTocar={setTocado} />
-                  : <Tabla dias={dias} hoy={hoy} actual={enPanel?.id} nuevos={recienLlegados} alTocar={setTocado} />}
+                  : <Tabla dias={dias} hoy={hoy} actual={enPanel?.numero} nuevos={recienLlegados} alTocar={setTocado} />}
               </>
             )}
             {primera && !pagos.length && <SinPagos {...{ periodo, q, bancoElegido, cambiarPeriodo, quitarFiltros }} />}

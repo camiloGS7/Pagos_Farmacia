@@ -31,14 +31,16 @@ export const clienteConsultas = new QueryClient({
 
 /**
  * Respaldo cada 60 s. Lo normal es enterarse al instante por la conexion en
- * vivo (hooks/useEnVivo.js); esto cubre cuando esa conexion falla.
+ * vivo (hooks/useEnVivo.js); esto cubre cuando esa conexion falla. No desvela a
+ * la base: si nada ha cambiado, el servidor contesta de memoria (lib/memoria.js).
  */
 export const REFRESCO_MS = 60000;
 
 export function useResumenHoy() {
   return useQuery({
     queryKey: ["resumen", "hoy"],
-    queryFn: ({ signal }) => pedir("/api/resumen/hoy", { signal }),
+    // porGuardar: tambien los pagos que acaban de llegar y aun no estan en la base.
+    queryFn: ({ signal }) => pedir("/api/resumen/hoy?porGuardar=1", { signal }),
     refetchInterval: REFRESCO_MS,
   });
 }

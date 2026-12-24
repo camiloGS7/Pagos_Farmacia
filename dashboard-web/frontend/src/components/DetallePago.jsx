@@ -93,7 +93,7 @@ function Contenido({ pago, etiqueta, idTitulo, children }) {
 export function PanelPago({ pago, elegido }) {
   return (
     <aside className="card pagos-detalle" aria-labelledby="detalle-t">
-      <div key={pago.id} className="detalle">
+      <div key={pago.numero} className="detalle">
         <Contenido pago={pago} etiqueta={elegido ? queEs(pago) : "El más reciente"} idTitulo="detalle-t" />
       </div>
     </aside>
@@ -104,7 +104,7 @@ export function HojaPago({ pago, alCerrar }) {
   return (
     <BottomSheet abierto={Boolean(pago)} alCerrar={alCerrar} idTitulo="hoja-pago-t">
       {pago && (
-        <Contenido key={pago.id} pago={pago} etiqueta={queEs(pago)} idTitulo="hoja-pago-t">
+        <Contenido key={pago.numero} pago={pago} etiqueta={queEs(pago)} idTitulo="hoja-pago-t">
           <BotonIcono etiqueta="Cerrar" className="btn-icono-suave" onClick={alCerrar}>
             <Iconos.Cerrar tam={18} />
           </BotonIcono>

@@ -5,11 +5,19 @@
 
 import { banco } from "./bancos.js";
 
-/** Varias listas en una, sin repetir, lo mas reciente primero (como las manda la API). */
+/**
+ * A un pago se le reconoce por su `numero` (el de la transaccion) y no por su
+ * `id`: el que acaba de llegar se ve antes de quedar guardado, y el id se lo
+ * pone la base al guardarlo. Por id, el mismo pago pareceria otro.
+ *
+ * Varias listas en una, sin repetir, lo mas reciente primero (como las manda la
+ * API). Si un pago viene en dos, vale el de la ultima.
+ */
 export function juntarPagos(...listas) {
-  const porId = new Map();
-  for (const lista of listas) for (const p of lista || []) porId.set(p.id, p);
-  return [...porId.values()].sort((a, b) => b.fechaHora.localeCompare(a.fechaHora) || b.id - a.id);
+  const porNumero = new Map();
+  for (const lista of listas) for (const p of lista || []) porNumero.set(p.numero, p);
+  const id = (p) => p.id ?? Number.MAX_SAFE_INTEGER;
+  return [...porNumero.values()].sort((a, b) => b.fechaHora.localeCompare(a.fechaHora) || id(b) - id(a));
 }
 
 export const esDatafono = (pago) => pago.origen === "datafono";
@@ -29,20 +37,27 @@ export function porDia(pagos) {
 }
 
 /**
- * Que entro entre dos respuestas del Resumen; null si nada. `vistos` son los ids
- * que ya se mostraron.
+ * Que entro entre dos respuestas del Resumen; null si nada. `vistos` son los
+ * numeros de los que ya se mostraron.
  *
  * `ultimos` trae solo los cinco mas recientes. Si entraron mas (el telefono
  * estuvo guardado) o entro uno con la hora vieja (el correo se demoro), no
- * alcanzan a salir ahi: la cuenta sale de restar los totales del dia, y `pagos`
- * trae los que se conocen, que pueden ser ninguno.
+ * alcanzan a salir ahi. Por eso los de hoy se cuentan restando los totales del
+ * dia, y `pagos` trae los que se conocen, que pueden ser ninguno. Al reves
+ * tambien pasa: uno que ya se conto y no cupo puede asomarse despues, y no es
+ * nuevo. Los de otro dia no estan en esos totales: a esos si se les cree.
  */
 export function loNuevo(vistos, antes, datos) {
-  const pagos = datos.ultimos.filter((p) => !vistos.has(p.id));
+  const sinVer = datos.ultimos.filter((p) => !vistos.has(p.numero));
   const base = datos.fecha === antes.fecha ? antes : { pagos: 0, total: 0 };
-  const delDia = datos.pagos - base.pagos;
-  if (delDia > pagos.length) return { pagos, cuantos: delDia, total: datos.total - base.total };
-  return pagos.length ? { pagos, cuantos: pagos.length, total: pagos.reduce((s, p) => s + p.monto, 0) } : null;
+  const deHoy = Math.max(0, datos.pagos - base.pagos);
+  const deAntes = sinVer.filter((p) => !p.fechaHora.startsWith(datos.fecha));
+  if (!deHoy && !deAntes.length) return null;
+  return {
+    pagos: [...sinVer.filter((p) => p.fechaHora.startsWith(datos.fecha)).slice(0, deHoy), ...deAntes],
+    cuantos: deHoy + deAntes.length,
+    total: (deHoy ? datos.total - base.total : 0) + deAntes.reduce((s, p) => s + p.monto, 0),
+  };
 }
 
 /* ------------------------------------------------------------------ *
