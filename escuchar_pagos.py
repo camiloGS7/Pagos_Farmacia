@@ -243,8 +243,16 @@ def anotar_demora(uid, respuesta):
 
 
 def procesar_correo(cliente, conexion_db, uid, ya_guardados, ya_bold=None):
-    """Guarda el pago de un correo y lo marca como leido. Devuelve True si
-    quedo resuelto; False solo cuando algo merece que alguien lo mire.
+    """Guarda el pago de un correo y lo marca como leido. Devuelve True si ya
+    no hay nada mas que hacer con el; False si vale la pena reintentarlo en el
+    proximo repaso.
+
+    Un correo que no se reconoce tambien devuelve True: no va a cambiar, asi
+    que volver a leerlo da lo mismo. Se queda sin leer en Gmail para que
+    alguien lo mire. Reintentarlo abria la base cada dos minutos, hasta por dos
+    dias, y Neon no alcanzaba a dormirse. Si lo que hace falta es que el parser
+    aprenda una plantilla nueva, publicar ese cambio reinicia el proceso y ahi
+    se vuelve a leer.
 
     Es la misma secuencia de procesar_pagos.py, traducida a imapclient: traer
     con PEEK, guardar, y marcar como leido unicamente si el guardado salio
@@ -282,8 +290,8 @@ def procesar_correo(cliente, conexion_db, uid, ya_guardados, ya_bold=None):
 
     html = extraer_html(mensaje)
     if not html:
-        logging.warning("El correo UID %s (%r) no tiene parte HTML.", uid, asunto)
-        return False
+        logging.warning("El correo UID %s (%r) no tiene parte HTML; queda sin leer.", uid, asunto)
+        return True
 
     datos = extraer_datos(html)
     if not datos:
@@ -301,7 +309,7 @@ def procesar_correo(cliente, conexion_db, uid, ya_guardados, ya_bold=None):
             "el HTML nuevo. Lo dejo sin leer para que no se pierda.",
             asunto,
         )
-        return False
+        return True
 
     # Atajo: ya lo tenemos, no hay que volver a escribir en la base. Mismo
     # criterio que procesar_pagos.py. Ahora que la busqueda trae los correos

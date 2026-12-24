@@ -207,6 +207,22 @@ class Guardar(ConBandeja):
         self.vigilar(b, 3, memoria)
         self.assertEqual(self.guardados, ["M0", "M9"])
 
+    def test_un_correo_que_no_reconoce_se_mira_una_sola_vez(self):
+        """Reintentarlo en cada repaso no dejaba dormir a la base."""
+        raro = correo(ep.REMITENTE_NEQUI, "M1").replace(b"detalleVenta", b"otraTabla")
+        sin_html = (f"From: X <{ep.REMITENTE_NEQUI}>\r\nContent-Type: multipart/mixed; boundary=x\r\n\r\n"
+                    "--x\r\nContent-Type: text/plain\r\n\r\nHola\r\n--x--\r\n").encode()
+        b = self.bandeja({0: {100: correo(ep.REMITENTE_NEQUI, "M0")}, 3: {101: raro, 102: sin_html}})
+        with mock.patch.object(ep, "base_de_datos", mock.Mock(side_effect=ep.base_de_datos)) as abrir:
+            self.vigilar(b, 12, segundos_por_mirada=ep.SEGUNDOS_REPASO)
+        self.assertEqual((sorted(b.bajados), b.leidos, abrir.call_count), ([100, 101, 102], {100}, 2))
+
+    def test_lo_que_no_se_pudo_guardar_se_reintenta_en_el_repaso(self):
+        b = self.bandeja({0: {100: correo(ep.REMITENTE_NEQUI, "M0")}})
+        with mock.patch.object(ep, "guardar_transaccion", side_effect=[False, True]) as guardar:
+            self.vigilar(b, 8, segundos_por_mirada=ep.SEGUNDOS_REPASO)
+        self.assertEqual((guardar.call_count, b.leidos), (2, {100}))
+
     def test_sin_correos_pendientes_no_abre_la_base(self):
         with mock.patch.object(ep, "base_de_datos", side_effect=AssertionError("abrio la base")):
             ep.procesar_tanda(None, [1, 2], "repaso", {1, 2})
