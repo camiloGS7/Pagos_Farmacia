@@ -16,7 +16,10 @@
 const path = require("path");
 const express = require("express");
 
-const { pool, enTransaccion, NOMBRE_VARIABLE } = require("./lib/db");
+const { pool, enTransaccion, NOMBRE_VARIABLE, CONEXION_STR } = require("./lib/db");
+const { claveDe } = require("./lib/firma");
+const { crearLector } = require("./lib/lector");
+const { crearMemoria } = require("./lib/memoria");
 
 const PUERTO = process.env.PORT || 3001;
 
@@ -27,16 +30,24 @@ const app = express();
 // cruzada. Habilitarlo seria abrir un permiso que nadie necesita.
 app.disable("x-powered-by");
 
-app.use(require("./rutas/resumen")(pool));
-app.use(require("./rutas/pagos")(pool));
-app.use(require("./rutas/ventas")(pool));
-app.use(require("./rutas/cierres")(pool, { enTransaccion }));
-app.use(require("./rutas/configuracion")(pool));
-app.use(require("./rutas/captura")(pool));
-app.use(require("./rutas/reportes")(pool));
-app.use(require("./rutas/fiados")(pool, { enTransaccion }));
-app.use(require("./rutas/faltantes")(pool));
-app.use(require("./rutas/envivo")(pool));
+// Mientras el lector de correos avise lo que guarda, las rutas leen de memoria
+// y la base puede dormir con la app abierta. Si se calla, van a la base.
+const lector = crearLector();
+const db = crearMemoria(pool, { confiar: lector.vivo });
+lector.on("guardo", db.olvidar);
+const transaccion = { enTransaccion: (trabajo) => enTransaccion(trabajo).finally(db.olvidar) };
+
+app.use(require("./rutas/resumen")(db, { lector }));
+app.use(require("./rutas/pagos")(db));
+app.use(require("./rutas/ventas")(db));
+app.use(require("./rutas/cierres")(db, transaccion));
+app.use(require("./rutas/configuracion")(db));
+app.use(require("./rutas/captura")(db));
+app.use(require("./rutas/reportes")(db));
+app.use(require("./rutas/fiados")(db, transaccion));
+app.use(require("./rutas/faltantes")(db));
+app.use(require("./rutas/aviso")(lector, { clave: claveDe(CONEXION_STR) }));
+app.use(require("./rutas/envivo")(pool, { lector }));
 
 // Cualquier otra /api/... responde 404 en JSON, no con el index.html.
 app.use("/api", (_req, res) => res.status(404).json({ error: "Ruta no encontrada." }));

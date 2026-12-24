@@ -7,6 +7,7 @@
 
 const express = require("express");
 
+const { ahoraBogota, minutosDesde } = require("../lib/fechas");
 const { ruta } = require("../lib/http");
 const { APROBADA } = require("../lib/ventas");
 
@@ -16,18 +17,9 @@ module.exports = function rutasCaptura(db) {
   router.get(
     "/api/captura",
     ruta(async (_req, res) => {
-      // Los minutos se calculan en la base, contra su reloj en hora de Bogota.
-      const { rows } = await db.query(
-        `SELECT MAX(fecha_hora) AS fecha_hora,
-                FLOOR(EXTRACT(EPOCH FROM (
-                  (now() AT TIME ZONE 'America/Bogota') - MAX(fecha_hora)
-                )) / 60)::int AS minutos
-           FROM transacciones WHERE ${APROBADA}`
-      );
-      const u = rows[0];
-      res.json({
-        ultimoPago: u.fecha_hora ? { fechaHora: u.fecha_hora, minutos: Math.max(0, u.minutos) } : null,
-      });
+      const { rows } = await db.query(`SELECT MAX(fecha_hora) AS fecha_hora FROM transacciones WHERE ${APROBADA}`);
+      const ultimo = rows[0].fecha_hora;
+      res.json({ ultimoPago: ultimo ? { fechaHora: ultimo, minutos: minutosDesde(ultimo, ahoraBogota()) } : null });
     })
   );
 

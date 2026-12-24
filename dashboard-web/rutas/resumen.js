@@ -3,11 +3,17 @@
  *
  * Todo lo que la pantalla de Resumen muestra de hoy, en una sola respuesta:
  * total, numero de pagos, promedio, pago mas alto, variaciones frente a ayer a
- * esta misma hora, meta, desglose por banco y los ultimos 5 pagos.
+ * esta misma hora, meta, desglose por banco y los ultimos 5 pagos. Las cuentas
+ * estan en lib/resumen.js.
  *
  * Cuenta Bre-B y datafono juntos (vista v_pagos): la meta diaria es de lo que
  * vende la farmacia, no de un solo medio. El efectivo no entra porque solo se
- * conoce al cerrar la caja. `datafono` trae aparte lo del datafono de hoy.
+ * conoce al cerrar la caja.
+ *
+ * Con ?porGuardar=1 entran tambien los pagos que el lector ya leyo y todavia no
+ * estan en la base (lib/lector.js). Salen sin id, asi que solo los pide la app
+ * que reconoce los pagos por numero: una abierta desde antes de este cambio
+ * contaria el mismo pago como nuevo dos veces.
  */
 
 const express = require("express");
@@ -16,16 +22,8 @@ const { ahoraBogota, sumarDias } = require("../lib/fechas");
 const { ruta } = require("../lib/http");
 const { APROBADA } = require("../lib/ventas");
 const { leerConfiguracion } = require("../lib/configuracion");
+const { CUANTOS_ULTIMOS, calcularResumen } = require("../lib/resumen");
 const { COLUMNAS, filaPago } = require("./pagos");
-
-/**
- * Variacion relativa como fraccion (0.12 = +12 %). null cuando no hay contra
- * que comparar: un "+100 %" frente a cero no significa nada.
- */
-function variacion(actual, anterior) {
-  if (!anterior) return null;
-  return (actual - anterior) / anterior;
-}
 
 async function cierreDeHoyGuardado(db, hoy) {
   try {
@@ -37,91 +35,56 @@ async function cierreDeHoyGuardado(db, hoy) {
   }
 }
 
-module.exports = function rutasResumen(db) {
+module.exports = function rutasResumen(db, { lector = null } = {}) {
   const router = express.Router();
 
   router.get(
     "/api/resumen/hoy",
-    ruta(async (_req, res) => {
+    ruta(async (req, res) => {
       const ahora = ahoraBogota();
       const hoy = ahora.fecha;
-      const ayer = sumarDias(hoy, -1);
-      const delDia = `${APROBADA} AND fecha_hora >= $1::date AND fecha_hora < $1::date + 1`;
+      // Antes de preguntarle a la base, no despues: si el pago se guarda
+      // mientras ella contesta, aqui sigue estando y no parpadea en la pantalla.
+      const porGuardar = req.query.porGuardar === "1" && lector ? lector.porGuardar() : [];
 
-      const [totales, masAlto, porBanco, ultimos, ultimoPago, config, cerrado] =
-        await Promise.all([
-          db.query(
-            `SELECT
-               COALESCE(SUM(monto) FILTER (WHERE fecha_hora >= $1::date), 0)::bigint AS total,
-               COUNT(*)            FILTER (WHERE fecha_hora >= $1::date)::int        AS pagos,
-               -- "Ayer a esta hora": de la medianoche de ayer hasta la misma hora
-               -- de hoy. Comparar contra el dia completo de ayer haria ver mal
-               -- cualquier mañana.
-               COALESCE(SUM(monto) FILTER (WHERE fecha_hora <  $1::date), 0)::bigint AS total_ayer,
-               COUNT(*)            FILTER (WHERE fecha_hora <  $1::date)::int        AS pagos_ayer
+      const [deHoy, deAyer, ultimos, config, cierreGuardado] = await Promise.all([
+        db.query(
+          `SELECT ${COLUMNAS}
              FROM v_pagos
-             WHERE ${APROBADA}
-               AND (
-                 (fecha_hora >= $1::date AND fecha_hora < $1::date + 1)
-                 OR (fecha_hora >= $2::date AND fecha_hora <= $2::date + $3::time)
-               )`,
-            [hoy, ayer, ahora.hora]
-          ),
-          db.query(
-            `SELECT ${COLUMNAS}
-               FROM v_pagos WHERE ${delDia}
-              ORDER BY monto DESC, fecha_hora DESC LIMIT 1`,
-            [hoy]
-          ),
-          db.query(
-            `SELECT COALESCE(banco, '') AS banco, SUM(monto)::bigint AS total, COUNT(*)::int AS pagos
-               FROM v_pagos WHERE ${delDia}
-              GROUP BY 1 ORDER BY 2 DESC`,
-            [hoy]
-          ),
-          db.query(
-            `SELECT ${COLUMNAS}
-               FROM v_pagos WHERE ${APROBADA}
-              ORDER BY fecha_hora DESC, id DESC LIMIT 5`
-          ),
-          // Los minutos se calculan en la base, contra su reloj en hora de
-          // Bogota: asi no dependen de la hora del celular de quien mira.
-          db.query(
-            `SELECT MAX(fecha_hora) AS fecha_hora,
-                    FLOOR(EXTRACT(EPOCH FROM (
-                      (now() AT TIME ZONE 'America/Bogota') - MAX(fecha_hora)
-                    )) / 60)::int AS minutos
-               FROM v_pagos WHERE ${APROBADA}`
-          ),
-          leerConfiguracion(db),
-          cierreDeHoyGuardado(db, hoy),
-        ]);
+            WHERE ${APROBADA} AND fecha_hora >= $1::date AND fecha_hora < $1::date + 1
+            ORDER BY fecha_hora DESC, id DESC`,
+          [hoy]
+        ),
+        db.query(
+          `SELECT monto, fecha_hora
+             FROM v_pagos
+            WHERE ${APROBADA} AND fecha_hora >= $1::date AND fecha_hora < $1::date + 1`,
+          [sumarDias(hoy, -1)]
+        ),
+        db.query(
+          `SELECT ${COLUMNAS}
+             FROM v_pagos WHERE ${APROBADA}
+            ORDER BY fecha_hora DESC, id DESC LIMIT ${CUANTOS_ULTIMOS}`
+        ),
+        leerConfiguracion(db),
+        cierreDeHoyGuardado(db, hoy),
+      ]);
 
-      const t = totales.rows[0];
-      const promedio = t.pagos ? Math.round(t.total / t.pagos) : 0;
-      const promedioAyer = t.pagos_ayer ? Math.round(t.total_ayer / t.pagos_ayer) : 0;
-      const ultimo = ultimoPago.rows[0];
-
+      const cuentas = calcularResumen({
+        ahora,
+        deHoy: deHoy.rows,
+        deAyer: deAyer.rows,
+        ultimos: ultimos.rows,
+        porGuardar,
+      });
       res.json({
         fecha: hoy,
         hora: ahora.hora,
-        total: t.total,
-        pagos: t.pagos,
-        promedio,
-        masAlto: masAlto.rows.length ? filaPago(masAlto.rows[0]) : null,
-        ayerALaHora: { total: t.total_ayer, pagos: t.pagos_ayer, promedio: promedioAyer },
-        variacion: {
-          total: variacion(t.total, t.total_ayer),
-          pagos: variacion(t.pagos, t.pagos_ayer),
-          promedio: variacion(promedio, promedioAyer),
-        },
+        ...cuentas,
+        masAlto: cuentas.masAlto && filaPago(cuentas.masAlto),
+        ultimos: cuentas.ultimos.map(filaPago),
         meta: Number(config.meta_diaria) || 0,
-        porBanco: porBanco.rows,
-        ultimos: ultimos.rows.map(filaPago),
-        ultimoPago: ultimo.fecha_hora
-          ? { fechaHora: ultimo.fecha_hora, minutos: Math.max(0, ultimo.minutos) }
-          : null,
-        cierreGuardado: cerrado,
+        cierreGuardado,
       });
     })
   );

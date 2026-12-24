@@ -69,6 +69,12 @@ const pool = new Pool({
   max: 5,
 });
 
+// Si Neon corta una conexion que estaba quieta (al dormirse o en un
+// mantenimiento), pg lo cuenta con este evento; sin nadie que lo escuche, Node
+// apaga el servidor. La conexion danada ya salio del grupo: la proxima consulta
+// abre otra.
+pool.on("error", (error) => console.error("Se corto una conexion quieta con la base:", error.message));
+
 /**
  * Corre `trabajo(cliente)` dentro de una transaccion. Si el trabajo lanza un
  * error se hace ROLLBACK y el error sigue su camino; si no, COMMIT.

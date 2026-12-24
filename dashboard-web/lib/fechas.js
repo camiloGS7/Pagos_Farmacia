@@ -48,6 +48,16 @@ function diasEntre(desde, hasta) {
   return Math.round((b - a) / 86400000) + 1;
 }
 
+/**
+ * Minutos completos desde una hora guardada ("2026-12-24 11:59:18", ya de
+ * Bogota) hasta `ahora`. Se mide con el reloj del servidor y no con el del
+ * celular de quien mira, que puede estar mal.
+ */
+function minutosDesde(fechaHora, ahora) {
+  const ms = (texto) => Date.parse(`${texto.replace(" ", "T")}Z`);
+  return Math.max(0, Math.floor((ms(`${ahora.fecha} ${ahora.hora}`) - ms(fechaHora)) / 60000));
+}
+
 const FECHA_VALIDA = /^\d{4}-\d{2}-\d{2}$/;
 
 /** YYYY-MM-DD y ademas una fecha que existe (rechaza 2026-02-31). */
@@ -85,6 +95,7 @@ module.exports = {
   hoyBogota,
   sumarDias,
   diasEntre,
+  minutosDesde,
   esFecha,
   acotarRango,
 };

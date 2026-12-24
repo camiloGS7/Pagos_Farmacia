@@ -2,17 +2,19 @@
  * GET /api/en-vivo
  *
  * Una conexion que se queda abierta (Server-Sent Events) por la que el
- * servidor avisa apenas entra algo nuevo a la base, para que la app no tenga
- * que esperar su consulta de cada minuto.
+ * servidor avisa apenas entra algo nuevo, para que la app no tenga que esperar
+ * su consulta de cada minuto.
  *
- * Por la conexion solo viaja una "marca" (los ultimos ids de cada tabla),
- * nunca datos de pagos: la app la compara con la que tenia y, si cambio, pide
- * lo de siempre. Asi una reconexion tampoco se pierde nada.
+ * Por la conexion solo viaja una "marca", nunca datos de pagos: la app la
+ * compara con la que tenia y, si cambio, pide lo de siempre. Asi una reconexion
+ * tampoco se pierde nada.
  *
- * El servidor pregunta por la marca una vez por segundo, una sola consulta
- * para todos los equipos, y SOLO mientras haya alguno conectado: sin nadie
- * mirando, Neon se puede dormir. Se vigila la base, y no se espera un aviso
- * del lector, para enterarse igual de lo que guarde cualquiera de los scripts.
+ * El servidor se entera de dos maneras:
+ *   - Lo normal: el lector de correos le avisa (lib/lector.js). El pago sale en
+ *     pantalla sin esperar a la base, y la base puede dormir con la app abierta.
+ *   - Si el lector no esta avisando: le pregunta a la base una vez por segundo,
+ *     una sola consulta para todos los equipos, y SOLO mientras haya alguno
+ *     conectado. Asi se entera igual de lo que guarde el respaldo de GitHub.
  */
 
 const express = require("express");
@@ -27,7 +29,7 @@ const MARCA = `
     (SELECT COALESCE(MAX(id), 0) FROM ventas_tarjeta),
     (SELECT COALESCE(MAX(id), 0) FROM cierres_bold)) AS marca`;
 
-module.exports = function rutasEnVivo(db, { cadaMs = CADA_MS, latidoMs = LATIDO_MS } = {}) {
+module.exports = function rutasEnVivo(db, { lector = null, cadaMs = CADA_MS, latidoMs = LATIDO_MS } = {}) {
   const router = express.Router();
   const conectados = new Set();
   let marca = null;
@@ -36,14 +38,23 @@ module.exports = function rutasEnVivo(db, { cadaMs = CADA_MS, latidoMs = LATIDO_
 
   const enviar = (res, evento, dato) => res.write(`event: ${evento}\ndata: ${dato}\n\n`);
 
+  function publicar(nueva) {
+    if (nueva === marca) return;
+    marca = nueva;
+    conectados.forEach((res) => enviar(res, "marca", marca));
+  }
+
+  // Lo que avisa el lector sale de una vez, sin esperar la vuelta de cada segundo.
+  lector?.on("cambio", () => {
+    if (conectados.size) publicar(lector.marca());
+  });
+
   async function vigilar() {
     try {
-      const nueva = (await db.query(MARCA)).rows[0].marca;
+      const deLaBase = lector?.vivo() ? null : (await db.query(MARCA)).rows[0].marca;
+      // Se mira otra vez: el lector pudo volver mientras contestaba la base.
+      publicar(lector?.vivo() ? lector.marca() : deLaBase);
       fallando = false;
-      if (nueva !== marca) {
-        marca = nueva;
-        conectados.forEach((res) => enviar(res, "marca", marca));
-      }
     } catch (error) {
       // Una vez por caida, no una linea por segundo. La app sigue con su
       // consulta de cada minuto.
